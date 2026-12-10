@@ -5,6 +5,16 @@
 #![allow(dead_code, unused_imports, clippy::all)]
 
 pub mod jni;
+mod tidy;
+
+/// The tagger's text for [heard], then [tidy::tidy]'s; exactly as heard when the tagger fell back or failed.
+fn cleaned(heard: &str, model: transcription::models::TranscriptionModelId, style: app_settings::DictationStyle, words: &[String]) -> String {
+    std::panic::catch_unwind(|| {
+        let (text, fallback) = dictation::cleanup::clean(heard, model, style, words);
+        if fallback.is_none() { tidy::tidy(heard, &text, style == app_settings::DictationStyle::Casual) } else { text }
+    })
+    .unwrap_or_else(|_| heard.to_owned())
+}
 
 /// [text] cleaned with the model unpacked in [folder] (the same for the whole process), or as heard when the model is
 /// missing, late or fails. The app reaches this through [jni]; examples/clean.rs runs it on a computer.
@@ -14,7 +24,7 @@ pub fn clean(folder: &str, text: &str, casual: bool, words: &[String]) -> String
     SET.call_once(|| unsafe { std::env::set_var("HEX_CLEANUP_MODEL_DIR", folder) });
     let style = if casual { app_settings::DictationStyle::Casual } else { app_settings::DictationStyle::Polished };
     let model = transcription::models::TranscriptionModelId::CohereTranscribe2Nano;
-    std::panic::catch_unwind(|| dictation::cleanup::clean(text, model, style, words).0).unwrap_or_else(|_| text.to_owned())
+    cleaned(text, model, style, words)
 }
 
 mod app_settings {
