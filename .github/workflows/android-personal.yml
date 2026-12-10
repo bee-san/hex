@@ -47,8 +47,24 @@ jobs:
           rustup target add aarch64-linux-android
           cargo install cargo-ndk --locked --version 4.1.2
 
-      # Maven Central rate-limits GitHub's shared runners (429 Too Many Requests): a build that fails only to download
-      # dependencies waits and tries again, keeping what it fetched. Any other failure fails at once.
+      # Maven Central rate-limits GitHub's shared runners (429 Too Many Requests), sometimes for longer than a build
+      # can wait, so Gradle downloads its files from Google's mirror of it instead.
+      - name: Maven Central from Google's mirror
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cat > ~/.gradle/init.d/maven-mirror.gradle <<'EOF'
+          def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+          settingsEvaluated { settings ->
+              [settings.pluginManagement.repositories, settings.dependencyResolutionManagement.repositories].each { repos ->
+                  repos.withType(MavenArtifactRepository).configureEach { repo ->
+                      if (repo.url.toString().startsWith('https://repo.maven.apache.org/maven2')) repo.url = mirror
+                  }
+              }
+          }
+          EOF
+
+      # A build that still fails only to download dependencies waits and tries again, keeping what it fetched. Any
+      # other failure fails at once.
       - name: Build
         working-directory: android
         run: |
