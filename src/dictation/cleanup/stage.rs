@@ -1,7 +1,7 @@
 //! The cleanup stage shared by all desktop dictations.
 //!
 //! English speech passes through the structural tagger and permanent safety
-//! kernel. Verbatim, numbers-only, typed, and cancelled requests stay as heard.
+//! kernel, then the small fixes in `tidy.rs`. Verbatim, numbers-only, typed, and cancelled requests stay as heard.
 //! Missing models, deadlines, and runtime failures preserve the original text
 //! and record counts and timing, never transcript contents.
 
@@ -80,13 +80,25 @@ pub(crate) fn stage(
     if !wanted(enabled, text, dictation) {
         return (text.to_owned(), None);
     }
-    super::v2::clean(
+    let (cleaned, observation) = super::v2::clean(
         text,
         dictation.model,
         dictation.style,
         dictation.vocabulary,
         dictation.screen_terms,
-    )
+    );
+    // Only a dictation the tagger cleaned is tidied: one it fell back on
+    // pastes exactly as heard.
+    let cleaned = if observation.as_ref().is_some_and(|o| o.fallback.is_none()) {
+        super::tidy::tidy(
+            text,
+            &cleaned,
+            dictation.style == Some(DictationStyle::Casual),
+        )
+    } else {
+        cleaned
+    };
+    (cleaned, observation)
 }
 
 /// As a capture starts: while Clean up what I say is on and English is

@@ -1,7 +1,8 @@
-//! What the phone does after the tagger, for four things it leaves in: a small word said twice ("the the"), "you know"
-//! and "like" said between commas as fillers, the "make it" of a correction it took apart ("for two, actually make it
-//! three" came out "for make it three"), and a small word it capitalises mid-sentence ("So The results"). Only on
-//! a dictation the tagger cleaned, so one it couldn't clean still goes out exactly as heard.
+//! What Clean up what I say does after the tagger, on desktop and Android alike, for four things it leaves in: a small
+//! word said twice ("the the"), "you know" and "like" said between commas as fillers, the "make it" of a correction it
+//! took apart ("for two, actually make it three" came out "for make it three"), and a small word it capitalises
+//! mid-sentence ("So The results"). Only on a dictation the tagger cleaned, so one it couldn't clean still goes out
+//! exactly as heard.
 
 /// Small words nobody means to say twice in a row. "that that", "had had" and "is is" can be meant, so they aren't here.
 const NEVER_TWICE: &[&str] = &[
@@ -19,7 +20,7 @@ const SMALL: &[&str] = &[
 
 /// [cleaned], the tagger's text for [heard], tidied. [casual] keeps "you know" and "like", as Casual keeps the
 /// speaker's way of talking.
-pub fn tidy(heard: &str, cleaned: &str, casual: bool) -> String {
+pub(crate) fn tidy(heard: &str, cleaned: &str, casual: bool) -> String {
     let mut text = corrected(&said_once(cleaned));
     if !casual {
         text = without_fillers(&text);
@@ -31,13 +32,12 @@ pub fn tidy(heard: &str, cleaned: &str, casual: bool) -> String {
 fn said_once(text: &str) -> String {
     let mut out: Vec<&str> = Vec::new();
     for word in text.split(' ') {
-        if let Some(last) = out.last() {
-            if !word.is_empty()
-                && word.eq_ignore_ascii_case(last)
-                && NEVER_TWICE.contains(&word.to_ascii_lowercase().as_str())
-            {
-                continue;
-            }
+        if let Some(last) = out.last()
+            && !word.is_empty()
+            && word.eq_ignore_ascii_case(last)
+            && NEVER_TWICE.contains(&word.to_ascii_lowercase().as_str())
+        {
+            continue;
         }
         out.push(word);
     }
@@ -184,9 +184,16 @@ mod tests {
 
     #[test]
     fn a_corrections_make_it_goes() {
-        assert_eq!(tidy("", "Book a table for make it three, at 7 pm.", false), "Book a table for three, at 7 pm.");
+        assert_eq!(
+            tidy("", "Book a table for make it three, at 7 pm.", false),
+            "Book a table for three, at 7 pm."
+        );
         assert_eq!(tidy("", "Meet at make it six.", false), "Meet at six.");
-        for said in ["We need to make it work.", "You will make it on time.", "I can make it for you."] {
+        for said in [
+            "We need to make it work.",
+            "You will make it on time.",
+            "I can make it for you.",
+        ] {
             assert_eq!(tidy(said, said, false), said);
         }
     }

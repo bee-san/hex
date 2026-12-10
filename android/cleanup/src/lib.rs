@@ -5,6 +5,7 @@
 #![allow(dead_code, unused_imports, clippy::all)]
 
 pub mod jni;
+#[path = "../../../src/dictation/cleanup/tidy.rs"]
 mod tidy;
 
 /// The tagger's text for [heard], then [tidy::tidy]'s; exactly as heard when the tagger fell back or failed.
