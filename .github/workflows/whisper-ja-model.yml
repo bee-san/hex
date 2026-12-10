@@ -1,0 +1,67 @@
+# Converts efwkjn/whisper-ja-760M (Japanese dictation's speech model) to whisper.cpp's format with
+# android/scripts/convert-whisper-ja.py, quantizes it to Q8_0 with the whisper.cpp the app pins, checks the result
+# against the SHA-256 ModelStore.japanese pins, and attaches it to the whisper-ja-760m release, where the app fetches it.
+name: Japanese speech model
+
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/whisper-ja-model.yml', 'android/scripts/convert-whisper-ja.py']
+
+permissions:
+  contents: write
+
+env:
+  MODEL_REVISION: c20dcc99c561d20f2fa20986bb82f3fbc1dde16c   # efwkjn/whisper-ja-760M
+  TURBO_REVISION: 41f01f3fe87f28c78e2fbf8b568835947dd65ed9   # openai/whisper-large-v3-turbo (tokenizer only)
+  OPENAI_WHISPER: 86098128c0b4f24f0e2aa2994de830614b474227   # openai/whisper (mel filters)
+  WHISPER_CPP: d1be6fde11ac6e0407606b4e42fe72d34add8037      # as android/app/src/main/cpp/CMakeLists.txt pins
+  EXPECTED_SHA256: 897363a2a5c82fbaf89c1ce7ca084addff71d90fdaea13b9dc343b10290292a2
+
+jobs:
+  convert:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Fetch the model, the tokenizer and the mel filters
+        run: |
+          set -euo pipefail
+          mkdir -p model turbo
+          hf=https://huggingface.co
+          for f in config.json mapping.txt model.safetensors; do
+            curl -fsSL -o "model/$f" "$hf/efwkjn/whisper-ja-760M/resolve/$MODEL_REVISION/$f"; done
+          for f in vocab.json added_tokens.json; do
+            curl -fsSL -o "turbo/$f" "$hf/openai/whisper-large-v3-turbo/resolve/$TURBO_REVISION/$f"; done
+          curl -fsSL -o mel_filters.npz "https://raw.githubusercontent.com/openai/whisper/$OPENAI_WHISPER/whisper/assets/mel_filters.npz"
+          echo "7450ae70723a5ef9d341e3cee628c7cb0177f36ce42c44b7ed2bf3325f0f6d4c  mel_filters.npz" | sha256sum -c
+
+      - name: Convert
+        run: |
+          pip install --quiet numpy safetensors
+          python3 android/scripts/convert-whisper-ja.py model turbo mel_filters.npz ggml-whisper-ja-760m-f16.bin
+
+      - name: Quantize to Q8_0
+        run: |
+          set -euo pipefail
+          git init -q whisper.cpp && cd whisper.cpp
+          git fetch -q --depth 1 https://github.com/ggml-org/whisper.cpp "$WHISPER_CPP" && git checkout -q FETCH_HEAD
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DWHISPER_BUILD_TESTS=OFF -DGGML_NATIVE=OFF
+          cmake --build build --target whisper-quantize -j "$(nproc)"
+          ./build/bin/whisper-quantize ../ggml-whisper-ja-760m-f16.bin ../ggml-whisper-ja-760m-q8_0.bin q8_0
+          cd .. && sha256sum ggml-whisper-ja-760m-q8_0.bin && ls -l ggml-whisper-ja-760m-q8_0.bin
+          echo "$EXPECTED_SHA256  ggml-whisper-ja-760m-q8_0.bin" | sha256sum -c
+
+      - name: Attach it to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=whisper-ja-760m
+          notes="efwkjn/whisper-ja-760M (Apache-2.0) at revision ${MODEL_REVISION}, converted to whisper.cpp's format by android/scripts/convert-whisper-ja.py (its pruned vocabulary padded back to Whisper's 51,866 tokens) and quantized to Q8_0. SHA-256 ${EXPECTED_SHA256}."
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 \
+            || gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+                 --title "Japanese speech model: whisper-ja-760M" --notes "$notes"
+          gh release upload "$tag" ggml-whisper-ja-760m-q8_0.bin --repo "$GITHUB_REPOSITORY" --clobber
