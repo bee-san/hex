@@ -1,6 +1,7 @@
 package ly.anoma.hex.keyboard.japanese
 
 import android.content.Context
+import android.os.SystemClock
 import ly.anoma.hex.keyboard.KeyboardTextTarget
 
 /** Japanese typing on the 日本語 layout: romaji typed on the letter keys becomes hiragana, shown underlined while it is
@@ -20,10 +21,20 @@ internal class JapaneseInput(context: Context) {
     /** The strip's words for the text being written, best first. */
     val words: List<String> get() = candidates.map { it.text }
 
+    // Edits this composer made whose selection reports haven't come back yet, and when the last was made: the field
+    // reports each edit later, so a report of the composition gone can be the late one for a commit just before a new
+    // composition started, not the composition being let go of.
+    private var unreported = 0
+    private var editedAt = 0L
+
     private fun session(): Mozc? {
         if (!tried) { tried = true; mozc = Mozc.open(app) }
         return mozc
     }
+
+    /** Starts Mozc in the background, when the 日本語 layout comes up, so the first key doesn't wait for its dictionary. */
+    fun warm() { if (!tried && !warmed) { warmed = true; Mozc.warm(app) } }
+    private var warmed = false
 
     /** Sends a typed key to Mozc; false when it isn't one Mozc takes (the composition was typed first). */
     fun type(text: String, target: KeyboardTextTarget): Boolean {
@@ -51,9 +62,19 @@ internal class JapaneseInput(context: Context) {
     /** The field let go of the composition (a tap elsewhere in the text, another field): it stays as shown, and Mozc
      * starts afresh. */
     fun lost() {
+        unreported = 0
         if (!composing && candidates.isEmpty()) return
         mozc?.revert(); mozc?.resetContext()
         composing = false; candidates = emptyList()
+    }
+
+    /** Whether the field's selection report means the composition was let go of: the field's own composition is gone
+     * ([start] -1), or the cursor left it ([selStart]..[selEnd] not a cursor within [start]..[end]). A report that is
+     * the late one for an edit of this composer's own never is. */
+    fun letGo(start: Int, end: Int, selStart: Int, selEnd: Int): Boolean {
+        if (unreported > 0 && SystemClock.uptimeMillis() - editedAt < 1000) { unreported--; return false }
+        unreported = 0
+        return composing && (start < 0 || selStart != selEnd || selStart < start || selStart > end)
     }
 
     private fun show(shown: Mozc.Shown?, target: KeyboardTextTarget): Boolean {
@@ -67,6 +88,9 @@ internal class JapaneseInput(context: Context) {
             else if (composing && shown.committed == null) target.compose("")
         } finally {
             target.endBatch()
+        }
+        if (shown.committed != null || shown.composing.isNotEmpty() || composing) {
+            unreported++; editedAt = SystemClock.uptimeMillis()
         }
         composing = shown.composing.isNotEmpty()
         candidates = if (composing) shown.candidates else emptyList()

@@ -236,10 +236,17 @@ internal class KeyboardEngine(
         showStrip(input.words.take(Suggestion.SLOTS).map { Suggestion(it, Suggestion.Kind.Word) })
     }
 
-    /** The field's composition is gone (candidatesStart -1): one Mozc was writing was let go of. */
-    fun compositionRegion(start: Int) {
+    /** The field reported its composition ([start]..[end], -1 for none) and selection: when that means the text Mozc
+     * was writing was let go of (gone, or the cursor moved out of it), it stays as typed and Mozc starts afresh. */
+    fun compositionRegion(start: Int, end: Int, selStart: Int, selEnd: Int) {
         val input = japanese ?: return
-        if (start < 0 && input.composing) { input.lost(); showStrip(emptyList()) }
+        if (input.letGo(start, end, selStart, selEnd)) { target.finishComposing(); input.lost(); showStrip(emptyList()) }
+    }
+
+    /** Text about to go in some other way than Mozc's (dictation, a paste, the ?123 page's keys): what Mozc was
+     * writing is typed first, as it stands, so the field's composition isn't replaced by it. */
+    fun settleJapanese() {
+        japanese?.takeIf { it.composing }?.let { it.finish(target); showStrip(emptyList()) }
     }
 
     private fun endComposing() {
@@ -444,6 +451,7 @@ internal class KeyboardEngine(
         if (force || was != shift.uppercase) showPlane()
     }
     private fun showPlane() {
+        if (layoutLanguage() == Spoken.Japanese) japanese?.warm()
         // A number, phone or date pad never draws a currency, so it never reads the phone's. The letters
         // page reads it for d's held symbol, as the ?123 page does for its $.
         surface?.showPage(KeyboardPage(layoutLanguage(), symbols, more, shift.uppercase, shift.locked, EnterKey.from(editor),
@@ -962,7 +970,7 @@ internal class KeyboardEngine(
     fun space(point: KeyPoint? = null, grid: KeyGrid? = null) {
         if (searched(" ")) return
         if (!target.connected) return
-        japaneseTyping()?.let { input -> if (input.space(target)) { edited(); showJapanese(input); return } }
+        japaneseTyping()?.let { input -> if (input.space(target)) { edited(); showJapanese(input); return } } ?: settleJapanese()
         keyIn()
         edited()
         // The word a physical keyboard typed is composing text: a space replaces it, so it becomes plain text first.
@@ -1131,7 +1139,7 @@ internal class KeyboardEngine(
     fun delete() {
         emojiQuery?.let { it.delete(); return }
         if (!target.connected) return
-        japaneseTyping()?.let { input -> if (input.delete(target)) { edited(); showJapanese(input); return } }
+        japaneseTyping()?.let { input -> if (input.delete(target)) { edited(); showJapanese(input); return } } ?: settleJapanese()
         endComposing()
         keyIn(); kept.drop()
         // Hex's own Delete is the person removing text, so a field that then empties was cleared by them.
@@ -1179,7 +1187,7 @@ internal class KeyboardEngine(
 
     fun enter() {
         emojiQuery?.let { it.enter(); return }
-        japaneseTyping()?.let { input -> if (input.enter(target)) { edited(); showJapanese(input); return } }
+        japaneseTyping()?.let { input -> if (input.enter(target)) { edited(); showJapanese(input); return } } ?: settleJapanese()
         edited()
         endComposing()
         val b = if (keyEventEditor) "" else before()
@@ -1248,6 +1256,7 @@ internal class KeyboardEngine(
      * one stand alone, so its continuation is kept. The dictation before is judged now, before this one's text
      * reaches the field. */
     fun clearForDictation() {
+        settleJapanese()
         tracker.settle(); scheduleDictationCheck()
         offerUndo(null); adaptive?.forget(); resetTyping(); clearSpaces(); showStrip(emptyList())
     }
@@ -1270,6 +1279,7 @@ internal class KeyboardEngine(
     fun insertDictation(text: String, language: String?, signature: Boolean = false, heard: String? = null,
                         learn: Boolean = false) {
         if (!target.connected) return
+        settleJapanese()
         endComposing()
         val before = if (secure) null else target.before(maxOf(64, continuation.reach))
         // The lab's anchors; off, the single character spacing has always read.

@@ -76,6 +76,12 @@ internal class Mozc private constructor(private val session: Long) {
         private fun call(input: ProtoWriter): Proto? =
             runCatching { MozcJni.evalCommand(ProtoWriter().message(INPUT, input).toBytes()) }.getOrNull()?.let(::Proto)
 
+        /** Starts Mozc on a background thread, once; [open] then waits only for what is left of it. */
+        fun warm(context: Context) {
+            val app = context.applicationContext
+            Thread({ synchronized(this) { if (ready == null) ready = start(app) } }, "Mozc start").start()
+        }
+
         /** A new session, starting Mozc the first time; null when it can't run (its library or dictionary missing). */
         @Synchronized fun open(context: Context): Mozc? {
             if (ready == null) ready = start(context.applicationContext)

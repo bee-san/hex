@@ -271,6 +271,7 @@ class HexKeyboard : InputMethodService() {
     /** A text from the Hex menu's Clipboard page goes in as typed; never in a password field. */
     internal fun pasteCopied(text: String) {
         if (engine.secure) return
+        engine.settleJapanese()
         if (currentInputConnection?.commitText(text, 1) == true) engine.pasted()
     }
 
@@ -471,8 +472,9 @@ class HexKeyboard : InputMethodService() {
     override fun onUpdateSelection(oldSelStart: Int, oldSelEnd: Int, newSelStart: Int, newSelEnd: Int,
                                    candidatesStart: Int, candidatesEnd: Int) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+        // Mozc's composition first: a report that it was let go of ends it before the selection is read as typing's.
+        engine.compositionRegion(candidatesStart, candidatesEnd, newSelStart, newSelEnd)
         engine.updateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd)
-        engine.compositionRegion(candidatesStart)
     }
 
     // Android 11's inline autofill suggestions (Labs › Keyboard › Password manager suggestions): the
