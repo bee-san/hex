@@ -52,6 +52,7 @@ jobs:
       - name: Build
         working-directory: android
         run: |
+          set -o pipefail  # so a failed build fails the `if`, not `tee`'s success
           for attempt in 1 2 3; do
             if ./gradlew --no-daemon assemblePersonal -PhexPersonalBuild=${{ github.run_number }} 2>&1 | tee build.log; then
               exit 0
