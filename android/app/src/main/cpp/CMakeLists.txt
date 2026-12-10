@@ -9,10 +9,11 @@ set(WHISPER_BUILD_SERVER OFF CACHE BOOL "")
 set(GGML_NATIVE OFF CACHE BOOL "")
 set(GGML_OPENMP OFF CACHE BOOL "")
 set(GGML_LLAMAFILE OFF CACHE BOOL "")
-# This build is for one phone, a Galaxy S24 Ultra (Snapdragon 8 Gen 3: Cortex-X4, A720 and A520, all Armv9.2-A), so
-# ggml uses its dot-product, int8 matrix-multiply and half-precision instructions instead of plain Armv8.0. The APK
-# then needs a phone with all three (any Armv8.6-A or newer core); an older phone stops at the first decode.
-set(HEX_ARM_ARCH "armv8.2-a+dotprod+i8mm+fp16")
+# The Arm instructions ggml may use: plain Armv8.0 runs on every arm64 phone. The personal build type, for one Galaxy
+# S24 Ultra (Snapdragon 8 Gen 3: Cortex-X4, A720 and A520, all Armv9.2-A), passes armv8.2-a+dotprod+i8mm+fp16 for the
+# dot-product, int8 matrix-multiply and half-precision kernels; its APK then needs a phone with all three (any
+# Armv8.6-A or newer core), and an older phone stops at the first decode.
+set(HEX_ARM_ARCH "armv8-a" CACHE STRING "The -march ggml is built for")
 set(GGML_CPU_ARM_ARCH ${HEX_ARM_ARCH} CACHE STRING "")
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 # Interactive decoding needs optimized kernels even in the debuggable APK.
