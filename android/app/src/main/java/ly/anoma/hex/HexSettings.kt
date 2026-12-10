@@ -159,10 +159,14 @@ private fun CompactThis(speech: SpeechPreferences) {
     Rule()
     ModelRow(stringResource(R.string.model_gemma), stringResource(R.string.model_gemma_detail), ModelStore.summary)
     Rule()
-    val gemma = ModelStore.summary.state.collectAsState().value == ModelStore.State.Ready
-    var withGemma by remember { mutableStateOf(speech.summariseWithGemma) }
-    Toggle(stringResource(R.string.summarise_with_gemma), stringResource(R.string.summarise_with_gemma_detail),
-        withGemma && gemma, enabled = gemma) { speech.summariseWithGemma = it; withGemma = it }
+    var learnStyle by remember { mutableStateOf(speech.learnStyle) }
+    val kept = remember(learnStyle) { WritingSamples.read(context.applicationContext).size }
+    Toggle(stringResource(R.string.learn_style),
+        stringResource(R.string.learn_style_detail) + if (learnStyle) "\n" + stringResource(R.string.learn_style_count, kept) else "",
+        learnStyle, noteLines = Int.MAX_VALUE) {
+        speech.learnStyle = it; learnStyle = it
+        if (!it) WritingSamples.clear(context.applicationContext)
+    }
 }
 
 private fun fastEnglishProblem(problem: ModelStore.Problem) = when (problem) {

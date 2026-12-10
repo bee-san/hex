@@ -139,7 +139,8 @@ jobs:
             echo
             echo "For a Snapdragon 8 Gen 3 phone (Armv8.6-A). English and Japanese dictation: Cohere Transcribe 2.0 Nano."
             echo "Japanese typing: Mozc on the 日本語 layout; flick along the space bar to switch English and Japanese."
-            echo "Clean up what I say, and \"compact this\" for a summary by Gemini Nano where Android has it, or Gemma 4 E2B."
+            echo "Clean up what I say, and \"compact this\": Gemma 4 E2B rewrites a dictation as the shorter message you'd send,"
+            echo "in the way you write (from the messages you type, kept on the phone; Dictation › Learn how I write)."
             echo "Each model downloads from its button on the Dictation page."
             echo
             if [ "$SIGNED_WITH" = once ]; then

@@ -6,8 +6,9 @@
 
 #include "llama.h"
 
-// "Compact this": Gemma 4 E2B through llama.cpp, on the CPU only, from the file ModelStore verified, writes a short
-// summary of a dictation in the speaker's own voice. The library is loaded the first time a dictation asks for one.
+// "Compact this": Gemma 4 E2B through llama.cpp, on the CPU only, from the file ModelStore verified, writes a
+// dictation as the shorter message its speaker would send (the prompt is CompactPrompt.kt). The library is loaded the
+// first time a dictation asks for one.
 
 // The summary the person discarded, by MicCapture's job number, as in hexspeech.cpp.
 static std::atomic<jlong> abandoned{0};

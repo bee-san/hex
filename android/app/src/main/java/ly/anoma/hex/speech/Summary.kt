@@ -11,10 +11,11 @@ import com.google.mlkit.genai.summarization.SummarizerOptions
 import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
 
-/** "Compact this": a dictation that ends with those words is summarised before it's typed, on the phone. Gemini Nano
- * (ML Kit through Android's AICore) writes it on the phones that have it; Gemma 4 E2B through llama.cpp in
- * libhexsummary.so writes it once downloaded, when it's chosen in Labs or Gemini Nano can't. With neither, the
- * dictation is typed as said, less the command. */
+/** "Compact this": a dictation that ends with those words is typed as the shorter message you'd send, on the phone.
+ * Gemma 4 E2B through llama.cpp in libhexsummary.so writes it once downloaded, in your tone and habits from the
+ * messages you've typed ([CompactPrompt], [WritingSamples]); without Gemma, Gemini Nano (ML Kit through Android's
+ * AICore) types a three-point summary on the phones that have it. With neither, the dictation is typed as said, less
+ * the command. */
 internal object Summary {
     /** The command, said at the end: "compact this", with any punctuation the speech model put around it. */
     private val command = Regex("""[\s,.;:!?-]*\bcompact\s+this\b[\s.,!?]*$""", RegexOption.IGNORE_CASE)
@@ -35,17 +36,16 @@ internal object Summary {
     /** The last dictation discarded: its summary isn't started, or carried on to Gemma when Gemini Nano was stopped. */
     @Volatile private var discarded = Long.MIN_VALUE
 
-    /** The summary of [text], or null when no model could write it or [job] was discarded. */
+    /** The compacted [text], or null when no model could write it or [job] was discarded. */
     @Synchronized fun summarise(app: Context, text: String, job: Long): String? {
         if (text.isBlank() || discarded == job) return null
-        if (!SpeechPreferences(app).summariseWithGemma || ModelStore.summary.verified(app) == null)
-            nano(app, text, job)?.let { return it }
+        if (ModelStore.summary.verified(app) != null) gemma(app, text, job)?.let { return it }
         if (discarded == job) return null
-        return gemma(app, text, job)
+        return nano(app, text, job)
     }
 
     /** Whether [text] is Japanese, which Gemini Nano is told: it summarises English, Japanese and Korean. */
-    private fun japanese(text: String) = text.any { it in '぀'..'ヿ' || it in '一'..'鿿' }
+    private fun japanese(text: String) = CompactPrompt.japanese(text)
 
     private fun nanoOptions(app: Context, japanese: Boolean) = SummarizerOptions.builder(app)
         .setInputType(SummarizerOptions.InputType.ARTICLE)
@@ -79,12 +79,9 @@ internal object Summary {
         if (handle == 0L) return null
         used = true
         if (discarded == job) return null
-        // Gemma 4's own turn format, with no system turn: <|think|> there would have it think out loud first.
-        val prompt = "<|turn>user\nSummarise what I said below in a few short sentences, in my own voice, first person, " +
-            "in the language I said it in. Keep every decision, name, date and number. Write only the summary.\n\n" +
-            "${text.trim()}<turn|>\n<|turn>model\n"
-        val answer = generate(handle, prompt.toByteArray(), 400, job)?.decodeToString()?.trim()
-        return answer?.takeIf { it.isNotBlank() }
+        val samples = if (SpeechPreferences(app).learnStyle) WritingSamples.read(app) else emptyList()
+        val answer = generate(handle, CompactPrompt.prompt(text, samples).toByteArray(), 400, job)?.decodeToString()?.trim()
+        return answer?.takeIf { it.isNotBlank() }?.let { CompactPrompt.styled(it, CompactPrompt.habits(samples)) }
     }
 
     /** Gemini Nano on this phone: [FeatureStatus.AVAILABLE], DOWNLOADABLE, DOWNLOADING or UNAVAILABLE (also when
