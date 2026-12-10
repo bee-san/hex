@@ -109,6 +109,19 @@ class FastEnglishRoutingTest {
         val automatic = DictationLanguage.automatic(Spoken.German, listOf("en"))
         assertEquals(Engine.Standard, engineFor(options(spoken = automatic)))
     }
+    @Test fun japaneseDictationTriesTheFasterModelWhateverTheSwitchSays() {
+        val japanese = options(spoken = DictationLanguage.Japanese, fastEnglish = false)
+        assertEquals(Engine.English, modelFor(japanese))
+        assertEquals(Engine.English, modelFor(japanese.copy(fastEnglish = true)))
+        assertTrue(japaneseFor(japanese))
+        // Translated, or Automatic choosing, stays with today's model, as English does.
+        assertEquals(Engine.Standard, modelFor(japanese.copy(translate = true)))
+        assertEquals(Engine.Standard, modelFor(japanese.copy(candidates = listOf(DictationLanguage.Japanese, DictationLanguage.English))))
+        // Every other language goes where engineFor sends it.
+        for (language in DictationLanguage.entries - DictationLanguage.Japanese)
+            for (fast in listOf(true, false))
+                assertEquals(language.name, engineFor(options(spoken = language, fastEnglish = fast)), modelFor(options(spoken = language, fastEnglish = fast)))
+    }
     @Test fun pasteInEnglishStaysWithTodaysModel() {
         // Translation is Spanish spoken, English written: today's model translates, the faster one can't.
         assertEquals(Engine.Standard, engineFor(options(spoken = DictationLanguage.Spanish, translate = true)))

@@ -71,7 +71,7 @@ Java_ly_anoma_hex_speech_Parakeet_abort(JNIEnv *, jobject, jlong job) { abandone
 
 extern "C" JNIEXPORT jbyteArray JNICALL
 Java_ly_anoma_hex_speech_Parakeet_decode(JNIEnv *env, jobject, jlong handle, jshortArray samples, jint count,
-                                          jobjectArray vocabulary, jlong job) {
+                                          jobjectArray vocabulary, jstring language, jlong job) {
     try {
     auto session = reinterpret_cast<transcribe_session *>(handle);
     if (!session || !samples || count < 1 || count > env->GetArrayLength(samples)) return nullptr;
@@ -103,9 +103,15 @@ Java_ly_anoma_hex_speech_Parakeet_decode(JNIEnv *env, jobject, jlong handle, jsh
     // Each word's start and end, for SentenceEnds (Kotlin): the text is the same with or without them, and they cost
     // no measurable time.
     params.timestamps = TRANSCRIBE_TIMESTAMPS_WORD;
-    // English, so a multilingual model (Cohere) doesn't guess the language of a short clip. A model that lists no
-    // English hint is asked again without one.
-    params.language = "en";
+    // The language spoken ("en" unless Japanese dictation asked for "ja"), so a multilingual model (Cohere) doesn't
+    // guess it from a short clip. A model that lists no such hint is asked again without one.
+    std::string spoken = "en";
+    if (language) {
+        const char *chars = env->GetStringUTFChars(language, nullptr);
+        if (chars) { spoken = chars; env->ReleaseStringUTFChars(language, chars); }
+        if (env->ExceptionCheck()) return nullptr;
+    }
+    params.language = spoken.c_str();
     struct AbortGuard {
         transcribe_session *s;
         ~AbortGuard() { transcribe_set_abort_callback(s, nullptr, nullptr); }
