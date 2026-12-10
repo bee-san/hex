@@ -60,6 +60,7 @@ import ly.anoma.hex.speech.typingLayout
 import ly.anoma.hex.typing.AdaptiveTouchStore
 import ly.anoma.hex.typing.FastTaps
 import ly.anoma.hex.typing.ImportedWords
+import ly.anoma.hex.words.WordsStore
 import ly.anoma.hex.typing.PersonalDictionary
 import ly.anoma.hex.typing.PersonalWords
 import ly.anoma.hex.typing.SpatialDecoder
@@ -145,7 +146,16 @@ class HexKeyboard : InputMethodService() {
     internal val engine by lazy {
         KeyboardEngine(InputConnectionTarget(this), feedback, { layoutLanguage }, { typingLanguage },
             { SpatialDecoder(TypingModel.sharedAsset(assets, it)) },
-            readPersonal = { PersonalWords.read(contentResolver, it, if (feedback.importedWords) ImportedWords.read(this) else emptyList()) },
+            readPersonal = { model ->
+                val imported = if (feedback.importedWords) ImportedWords.read(this) else emptyList()
+                // Your dictionary's words join dictation's Custom vocabulary, so dictation spells them your way too: every
+                // word in Android's personal dictionary (Learn new words adds there), and of SwiftKey's words those with
+                // a capital the model doesn't already have (names), not the thousands of ordinary words an export holds.
+                PersonalWords.read(contentResolver, model, imported).also { personal ->
+                    WordsStore(this).fromDictionary(personal.dictionary +
+                        PersonalWords.newTo(model, imported).filter { word -> word.any(Char::isUpperCase) })
+                }
+            },
             background = words,
             emoji = EmojiWords(assets, words),
             learned = { if (preferences.learnFixes) fixes.record(it) },
