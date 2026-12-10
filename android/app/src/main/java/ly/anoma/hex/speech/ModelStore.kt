@@ -319,7 +319,10 @@ internal class ModelStore private constructor(private val name: String, private 
         repeat(6) {
             val host = target.host.lowercase(java.util.Locale.ROOT)
             if (target.protocol != "https" || target.userInfo != null || target.port !in listOf(-1, 443) ||
-                !(host == "huggingface.co" || host.endsWith(".cdn.hf.co") || host == "cas-bridge.xethub.hf.co")) throw Failure(Problem.Server)
+                !(host == "huggingface.co" || host.endsWith(".cdn.hf.co") || host == "cas-bridge.xethub.hf.co" ||
+                    // The cleanup tagger and whisper-ja are GitHub release assets, which redirect to GitHub's file hosts.
+                    host == "github.com" || host == "objects.githubusercontent.com" ||
+                    host == "release-assets.githubusercontent.com")) throw Failure(Problem.Server)
             val http = target.openConnection() as HttpsURLConnection
             try {
                 http.instanceFollowRedirects = false
