@@ -71,11 +71,26 @@ internal class WordsStore(context: Context) {
     /** The person edited a list by hand: the last import can no longer be undone. */
     fun edited() { if (canUndo) prefs.edit().remove(UNDO).apply() }
 
+    /** Your dictionary's words join Custom vocabulary: each word in [words] that hasn't joined before is added to its
+     * terms, and the switch turns on. A word joins once, so one you take out of Custom vocabulary stays out, and one
+     * that leaves the dictionary stays in Custom vocabulary until you take it out. Whether any word joined. */
+    fun fromDictionary(words: Collection<String>): Boolean {
+        val joined = prefs.getString(FROM_DICTIONARY, null)?.split('\n')?.filter(String::isNotEmpty)?.toHashSet() ?: HashSet()
+        val new = words.map(String::trim).filter { it.isNotEmpty() && joined.add(it) }.distinct()
+        if (new.isEmpty()) return false
+        val terms = speech.vocabularyTerms
+        speech.vocabularyTerms = terms + new.filter { word -> terms.none { it.equals(word, ignoreCase = true) } }
+        speech.customVocabulary = true
+        prefs.edit().putString(FROM_DICTIONARY, joined.joinToString("\n")).putInt(IMPORTS, imports + 1).remove(UNDO).apply()
+        return true
+    }
+
     /** Counts imports and undos, so Settings reloads an editor's text after one. */
     val imports get() = prefs.getInt(IMPORTS, 0)
 
     private companion object {
         const val UNDO = "wordsUndo"
         const val IMPORTS = "wordsImports"
+        const val FROM_DICTIONARY = "wordsFromDictionary"
     }
 }

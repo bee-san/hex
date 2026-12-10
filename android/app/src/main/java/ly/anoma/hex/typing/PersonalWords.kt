@@ -17,7 +17,9 @@ internal interface Lexicon {
  * moderately common one), the strip completes them, a word typed in lowercase takes the capitals you
  * gave it ("github" -> "GitHub") unless it is also an ordinary word ("will"), and a shortcut is
  * replaced by its phrase (`replacement`). Words in the model's alphabet only; nothing is written. */
-internal class PersonalWords(private val model: TypingModel, words: Collection<String>, shortcuts: Map<String, String>) : Lexicon {
+internal class PersonalWords(private val model: TypingModel, words: Collection<String>, shortcuts: Map<String, String>,
+                             /** The personal dictionary's own words, as read: what dictation's Custom vocabulary takes. */
+                             val dictionary: List<String> = emptyList()) : Lexicon {
     private val codes: Array<ByteArray>
     private val texts: Array<String>
     private val lowers: Array<String>
@@ -168,7 +170,7 @@ internal class PersonalWords(private val model: TypingModel, words: Collection<S
             } catch (_: RuntimeException) {
                 words.clear(); shortcuts.clear()
             }
-            return PersonalWords(model, words + newTo(model, imported), shortcuts)
+            return PersonalWords(model, words + newTo(model, imported), shortcuts, words.toList())
         }
 
         /** The [imported] words the model doesn't already have. */
