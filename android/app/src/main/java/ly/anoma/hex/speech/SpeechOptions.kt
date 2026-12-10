@@ -48,7 +48,8 @@ internal enum class DictationLanguage(val code: String, val label: String, val l
     // Polish has no layout of its own yet: its letters are held on the English keys. Russian has its ЙЦУКЕН
     // keys and Hungarian its QWERTZ, but neither has a typing model yet, so their letters type as tapped.
     Polish("pl", "Polski", null), Russian("ru", "Русский", Spoken.Russian), Hungarian("hu", "Magyar", Spoken.Hungarian),
-    // Written by the Japanese model once it is downloaded (ModelStore.japanese), else by Whisper small.
+    // Written by the faster model (ModelStore.english, Cohere) once it is downloaded, else by the Japanese model
+    // (ModelStore.japanese) if that is, else by Whisper small (modelFor).
     Japanese("ja", "日本語", Spoken.Japanese);
 
     companion object {

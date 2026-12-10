@@ -36,7 +36,7 @@ internal const val LOW_MEMORY_NOTE = "Low on memory: used standard dictation."
 
 internal class LocalSpeech(private val app: Context) : Recognizer {
     override fun prepare(options: SpeechOptions) =
-        SpeechModel.prepare(app, engineFor(options), japaneseFor(options)).also { if (Cleanup.applies(options)) Cleanup.prepare(app) }
+        SpeechModel.prepare(app, modelFor(options), japaneseFor(options)).also { if (Cleanup.applies(options)) Cleanup.prepare(app) }
     override fun decode(pcm: ShortArray, count: Int, options: SpeechOptions, job: Long): Heard {
         val decoded = SpeechModel.decode(app, pcm, count, options, job)
         return Heard(decoded.text, if (decoded.lowMemory && lowMemoryNoteDue()) LOW_MEMORY_NOTE else null,
@@ -141,8 +141,8 @@ internal object SpeechModel {
     @Synchronized fun decode(app: Context, pcm: ShortArray, count: Int, options: SpeechOptions, job: Long): Decoded {
         val before = opened
         decodeAt = 0L; decodeCpu = -1L; whisperRan = false
-        val decoded = transcribe(engineFor(options), pcm, count, { abandoned == job },
-            english = { audio, n -> openEnglish(app) ?: decodeEnglish(app, audio, n, options.recognitionHints, job) },
+        val decoded = transcribe(modelFor(options), pcm, count, { abandoned == job },
+            english = { audio, n -> openEnglish(app) ?: decodeEnglish(app, audio, n, options.recognitionHints, job, japaneseFor(options)) },
             standard = { audio, n -> decodeStandard(app, audio, n, options.languages.joinToString(",") { it.code }, options.translate,
                 whisperPrompt(options.recognitionHints), job, japaneseFor(options)) })
         val ended = System.nanoTime()
@@ -165,9 +165,15 @@ internal object SpeechModel {
         return LanguageChoice(candidates, chosen, candidates.indices.map { made[2 + it] / 1e6 }, made[1])
     }
 
-    private fun decodeEnglish(app: Context, pcm: ShortArray, count: Int, vocabulary: List<String>, job: Long): EnglishResult {
+    /** The faster model's text for [pcm]: English, or Japanese when [japanese], which skips the English-only steps
+     * (sentence ends, numbers as digits). */
+    private fun decodeEnglish(app: Context, pcm: ShortArray, count: Int, vocabulary: List<String>, job: Long,
+                              japanese: Boolean = false): EnglishResult {
         decodeStarts()
-        return Parakeet.decode(english, pcm, count, vocabulary.takeIf { it.isNotEmpty() }?.toTypedArray(), job)
+        val bytes = Parakeet.decode(english, pcm, count, vocabulary.takeIf { it.isNotEmpty() }?.toTypedArray(),
+            if (japanese) "ja" else "en", job)
+        if (japanese) return bytes?.decodeToString()?.substringBefore('\n')?.trim()?.let(EnglishResult::Text) ?: EnglishResult.Failed
+        return bytes
             ?.decodeToString()?.let { decoded ->
                 // A formatting step never costs a dictation: if it fails, the model's text goes out as it came.
                 try {
