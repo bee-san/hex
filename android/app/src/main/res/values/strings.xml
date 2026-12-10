@@ -154,6 +154,22 @@
     <string name="settings_licences">Open-source licences</string>
     <string name="settings_labs">Labs</string>
     <string name="labs_dictation">Dictation</string>
+    <!-- Labs › Dictation: this build's other downloads, and Compact this. -->
+    <string name="model_japanese">Japanese dictation</string>
+    <string name="model_japanese_detail">whisper-ja-760M, for the 日本語 layout</string>
+    <string name="model_cleanup">Clean up what I say</string>
+    <string name="model_cleanup_detail">Takes ums and false starts out of English</string>
+    <string name="model_summary">Compact this</string>
+    <string name="model_summary_detail">End a dictation with “compact this” to type a summary of it instead. Gemini Nano writes it on phones that have it; Gemma 4 E2B on any phone, once downloaded.</string>
+    <string name="nano_checking">Gemini Nano: checking this phone…</string>
+    <string name="nano_ready">Gemini Nano: ready</string>
+    <string name="nano_downloadable">Gemini Nano: download through Android</string>
+    <string name="nano_downloading">Gemini Nano: downloading…</string>
+    <string name="nano_unavailable">Gemini Nano isn’t on this phone</string>
+    <string name="model_gemma">Gemma 4 E2B</string>
+    <string name="model_gemma_detail">Summarises when Gemini Nano can’t: this phone hasn’t got it, or the dictation is under about 400 characters</string>
+    <string name="summarise_with_gemma">Compact this with Gemma</string>
+    <string name="summarise_with_gemma_detail">Gemma writes every summary, not Gemini Nano. Needs Gemma downloaded.</string>
     <!-- Labs › Dictation › Faster English dictation. Never name a speech engine or model in these. %1$d: the download's
          size in MB (ModelStore.english). -->
     <string name="fast_english">Faster English dictation</string>

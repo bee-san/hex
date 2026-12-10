@@ -1,0 +1,124 @@
+# Builds this fork's personal Android build (the `personal` build type: Cohere English dictation, Japanese typing and
+# dictation, Clean up what I say and "Compact this") and publishes its APK as a GitHub release.
+#
+# The build job has no secrets and makes an unsigned APK; the release job signs it and publishes it. With the
+# repository secrets HEX_PERSONAL_KEYSTORE (the keystore, base64) and HEX_PERSONAL_KEYSTORE_PASSWORD (its password,
+# also the key's; alias "personal"), every release is signed with that key and installs over the last. Without them a
+# key is made for the run, and its release says so: that APK can't be updated by a later one without uninstalling it.
+name: Hex Personal for Android
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [dev]
+    paths:
+      - "android/**"
+      - "src/dictation/cleanup/**"
+      - "src/dictation/short_terms.rs"
+      - "src/dictation/screen_vocabulary.rs"
+      - ".github/workflows/android-personal.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-personal
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Android SDK and NDK
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" \
+            "ndk;27.2.12479018" "cmake;3.22.1" > /dev/null
+          echo "sdk.dir=$ANDROID_HOME" > android/local.properties
+
+      - name: Rust for Android
+        run: |
+          rustup target add aarch64-linux-android
+          cargo install cargo-ndk --locked --version 4.1.2
+
+      - name: Build
+        working-directory: android
+        run: ./gradlew --no-daemon assemblePersonal -PhexPersonalBuild=${{ github.run_number }}
+
+      - id: version
+        run: echo "version=$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' android/app/build.gradle.kts | head -1)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: unsigned-apk
+          path: android/app/build/outputs/apk/personal/app-personal-unsigned.apk
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: unsigned-apk
+
+      - name: Sign
+        env:
+          KEYSTORE: ${{ secrets.HEX_PERSONAL_KEYSTORE }}
+          PASSWORD: ${{ secrets.HEX_PERSONAL_KEYSTORE_PASSWORD }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          tools="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          key="$RUNNER_TEMP/personal.jks"
+          if [ -n "$KEYSTORE" ] && [ -n "$PASSWORD" ]; then
+            printf '%s' "$KEYSTORE" | base64 -d > "$key"
+            pass="$PASSWORD"
+            echo "SIGNED_WITH=kept" >> "$GITHUB_ENV"
+          else
+            pass="$(openssl rand -hex 24)"
+            keytool -genkeypair -keystore "$key" -alias personal -keyalg RSA -keysize 4096 \
+              -validity 36500 -storepass "$pass" -keypass "$pass" -dname "CN=Hex Personal" > /dev/null
+            echo "SIGNED_WITH=once" >> "$GITHUB_ENV"
+          fi
+          echo "::add-mask::$pass"
+          apk="Hex-Personal-$VERSION-r${{ github.run_number }}.apk"
+          "$tools/zipalign" -P 16 -f 4 app-personal-unsigned.apk aligned.apk
+          PASS="$pass" "$tools/apksigner" sign --ks "$key" --ks-key-alias personal --ks-pass env:PASS \
+            --key-pass env:PASS --out "$apk" aligned.apk
+          "$tools/apksigner" verify "$apk"
+          rm -f "$key"
+          sha256sum "$apk" > "$apk.sha256"
+          echo "APK=$apk" >> "$GITHUB_ENV"
+
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          tag="hex-personal-$VERSION-r${{ github.run_number }}"
+          {
+            echo "Hex Personal $VERSION, build ${{ github.run_number }}, from ${GITHUB_SHA::12}."
+            echo
+            echo "For a Snapdragon 8 Gen 3 phone (Armv8.6-A). English dictation: Cohere Transcribe 2.0 Nano. Japanese:"
+            echo "Mozc typing on the 日本語 layout and whisper-ja-760M dictation. Clean up what I say, and \"compact this\""
+            echo "for a summary by Gemini Nano where Android has it, or Gemma 4 E2B. Each model downloads from its button"
+            echo "in Labs › Dictation."
+            echo
+            if [ "$SIGNED_WITH" = once ]; then
+              echo "Signed with a key made for this build only: a later release won't install over it without"
+              echo "uninstalling first. Add the HEX_PERSONAL_KEYSTORE secrets (see the workflow) to keep one key."
+            else
+              echo "Signed with this fork's personal key: it installs over the last release."
+            fi
+          } > notes.md
+          gh release create "$tag" "$APK" "$APK.sha256" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Hex Personal $VERSION (build ${{ github.run_number }})" --notes-file notes.md

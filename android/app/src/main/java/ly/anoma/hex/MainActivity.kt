@@ -117,6 +117,7 @@ class MainActivity : ComponentActivity() {
         refresh()
         ModelStore.small.refresh(this)
         ModelStore.english.refresh(this)
+        ModelStore.japanese.refresh(this); ModelStore.cleanup.refresh(this); ModelStore.summary.refresh(this)
         setContent {
             HexTheme {
                 BackHandler(page == 2) { go(1) }

@@ -41,6 +41,22 @@ static void drop_pool(whisper_context *ctx) {
     ggml_threadpool_free(found->second.threads);
     pools.erase(found);
 }
+// Japanese dictation's model, whisper-ja-760M, was trained on a pruned vocabulary; convert-whisper-ja.py pads it back to
+// Whisper's ids and names every token it doesn't have [_HEX_PRUNED_]. Those rows are zero, so the decoder must never
+// pick one: their ids per model, found once, are kept from it (an ordinary model has none).
+static std::unordered_map<whisper_context *, std::vector<whisper_token>> pruned_tokens;
+
+static const std::vector<whisper_token> &pruned(whisper_context *ctx) {
+    auto found = pruned_tokens.find(ctx);
+    if (found != pruned_tokens.end()) return found->second;
+    std::vector<whisper_token> ids;
+    for (whisper_token id = 0, n = whisper_n_vocab(ctx); id < n; ++id) {
+        const char *text = whisper_token_to_str(ctx, id);
+        if (text && std::strcmp(text, "[_HEX_PRUNED_]") == 0) ids.push_back(id);
+    }
+    return pruned_tokens.emplace(ctx, std::move(ids)).first->second;
+}
+
 extern "C" JNIEXPORT jlong JNICALL
 Java_ly_anoma_hex_speech_Whisper_load(JNIEnv *env, jobject, jobject assets, jstring file) {
     try {
@@ -89,6 +105,7 @@ extern "C" JNIEXPORT void JNICALL
 Java_ly_anoma_hex_speech_Whisper_free(JNIEnv *, jobject, jlong ctx) {
     try {
         drop_pool(reinterpret_cast<whisper_context *>(ctx));
+        pruned_tokens.erase(reinterpret_cast<whisper_context *>(ctx));
         whisper_free(reinterpret_cast<whisper_context *>(ctx));
 #ifndef NDEBUG
         __android_log_print(ANDROID_LOG_DEBUG, "HexSpeech", "model freed");
@@ -374,7 +391,19 @@ Java_ly_anoma_hex_speech_Whisper_decode(JNIEnv *env, jobject, jlong handle, jboo
     // worse than the full window; at 576 and less clips start to lose words, so don't lower it without
     // rerunning the long-clip check (benchmark/README.md). The bundled tiny model keeps the full window;
     // shortened, it repeats itself.
-    if (small) {
+    const auto &missing = pruned(ctx);
+    if (!missing.empty()) {
+        // whisper-ja-760M (a large-v3-turbo finetune) repeated a sentence with the small model's tight window, and on
+        // the clips tried kept every word with the speech plus 12.8 s (640 frames), the long-clip rule below.
+        const int speech = static_cast<int>(std::ceil(count * 50.0 / 16000));
+        const int frames = (speech + 640 + 63) / 64 * 64;
+        if (frames < 1500) params.audio_ctx = frames;
+        params.logits_filter_callback = [](whisper_context *, whisper_state *, const whisper_token_data *, int,
+                                           float *logits, void *ids) {
+            for (const whisper_token id : *static_cast<const std::vector<whisper_token> *>(ids)) logits[id] = -INFINITY;
+        };
+        params.logits_filter_callback_user_data = const_cast<std::vector<whisper_token> *>(&missing);
+    } else if (small) {
         const int speech = static_cast<int>(std::ceil(count * 50.0 / 16000));
         const int frames = count <= 8 * 16000 ? std::min(512, (speech + 192 + 63) / 64 * 64) : (speech + 640 + 63) / 64 * 64;
         if (frames < 1500) params.audio_ctx = frames;

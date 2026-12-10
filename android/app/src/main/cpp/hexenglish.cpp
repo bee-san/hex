@@ -10,8 +10,8 @@
 
 #include "transcribe.h"
 
-// Faster English dictation (Labs): NVIDIA's Parakeet TDT-CTC 110M through transcribe.cpp, on the CPU only, from the
-// file ModelStore verified. The library is loaded only while that switch is on.
+// English dictation: Cohere Transcribe 2.0 Nano (or a Parakeet file) through transcribe.cpp, on the CPU only, from
+// the file ModelStore verified. The library is loaded only while that switch is on.
 
 // The dictation the person discarded (✕, or Home's Cancel), by MicCapture's job number, as in hexspeech.cpp.
 // transcribe.cpp asks before each stretch of speech it decodes, so a discarded dictation ends there.
@@ -32,7 +32,7 @@ Java_ly_anoma_hex_speech_Parakeet_load(JNIEnv *env, jobject, jstring file, jint 
         load.backend = TRANSCRIBE_BACKEND_CPU;
         transcribe_session_params options;
         transcribe_session_params_init(&options);
-        options.n_threads = std::clamp<int>(threads, 1, 4);
+        options.n_threads = std::clamp<int>(threads, 1, 6);
         transcribe_session *session = nullptr;
         transcribe_status status = TRANSCRIBE_ERR_OOM;
         try {
@@ -103,6 +103,9 @@ Java_ly_anoma_hex_speech_Parakeet_decode(JNIEnv *env, jobject, jlong handle, jsh
     // Each word's start and end, for SentenceEnds (Kotlin): the text is the same with or without them, and they cost
     // no measurable time.
     params.timestamps = TRANSCRIBE_TIMESTAMPS_WORD;
+    // English, so a multilingual model (Cohere) doesn't guess the language of a short clip. A model that lists no
+    // English hint is asked again without one.
+    params.language = "en";
     struct AbortGuard {
         transcribe_session *s;
         ~AbortGuard() { transcribe_set_abort_callback(s, nullptr, nullptr); }
@@ -111,7 +114,11 @@ Java_ly_anoma_hex_speech_Parakeet_decode(JNIEnv *env, jobject, jlong handle, jsh
 #ifndef NDEBUG
     const auto started = std::chrono::steady_clock::now();
 #endif
-    const transcribe_status status = transcribe_run(session, pcm.data(), count, &params);
+    transcribe_status status = transcribe_run(session, pcm.data(), count, &params);
+    if (status == TRANSCRIBE_ERR_UNSUPPORTED_LANGUAGE) {
+        params.language = nullptr;
+        status = transcribe_run(session, pcm.data(), count, &params);
+    }
 #ifndef NDEBUG
     // As hexspeech.cpp's line: the engine and outcome only, never audio or words.
     const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started).count();

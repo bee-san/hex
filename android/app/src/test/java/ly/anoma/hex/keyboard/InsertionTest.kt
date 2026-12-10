@@ -563,9 +563,9 @@ class InsertionTest {
     @Test fun automaticDictationFollowsTheKeyboardLayout() {
         assertEquals(DictationLanguage.Spanish, DictationLanguage.automatic(Spoken.Spanish, listOf("en")))
         assertEquals(DictationLanguage.Norwegian, DictationLanguage.automatic(Spoken.Norwegian, listOf("en")))
-        assertEquals(DictationLanguage.German, DictationLanguage.automatic(null, listOf("ja", "de", "en")))
+        assertEquals(DictationLanguage.German, DictationLanguage.automatic(null, listOf("ko", "de", "en")))
         assertEquals(DictationLanguage.Norwegian, DictationLanguage.automatic(null, listOf("nb")))
-        assertEquals(DictationLanguage.English, DictationLanguage.automatic(null, listOf("ja")))
+        assertEquals(DictationLanguage.English, DictationLanguage.automatic(null, listOf("ko")))
     }
     @Test fun automaticListensForTheKeyboardsAndThePhonesLanguages() {
         // The keyboard's language first, then the phone's other languages Hex dictates, then the last one picked by hand.
@@ -580,7 +580,7 @@ class InsertionTest {
             DictationLanguage.candidates(DictationLanguage.English, listOf("es", "de", "fr"), DictationLanguage.Italian))
         // Bokmål and Nynorsk are one; Danish, Swedish and languages Hex doesn't dictate never count.
         assertEquals(listOf(DictationLanguage.English, DictationLanguage.Norwegian),
-            DictationLanguage.candidates(DictationLanguage.English, listOf("nb", "nn", "da", "sv", "ja"), null))
+            DictationLanguage.candidates(DictationLanguage.English, listOf("nb", "nn", "da", "sv", "ko"), null))
         // One language: nothing to choose among, so dictation runs as it does with the lab off.
         assertEquals(listOf(DictationLanguage.English), DictationLanguage.candidates(DictationLanguage.English, listOf("en", "zh"), null))
         assertEquals(listOf(DictationLanguage.English),
@@ -651,7 +651,7 @@ class InsertionTest {
         // Two languages Hex dictates: the first, the other a hold of the space bar away.
         assertEquals(PhoneLanguage(DictationLanguage.Portuguese, others = listOf(DictationLanguage.English)), phone("pt-BR", "en-US", "pt-PT"))
         // A first language Hex can't dictate is named in itself; Automatic takes the next one it can.
-        assertEquals(PhoneLanguage(DictationLanguage.German, "日本語"), phone("ja-JP", "de-DE"))
+        assertEquals(PhoneLanguage(DictationLanguage.German, "한국어"), phone("ko-KR", "de-DE"))
         assertEquals(PhoneLanguage(DictationLanguage.English, "中文"), phone("zh-CN"))
         // The phone's own list, whatever Hex's App language: English only, with Hex in 中文, is English, said as such.
         assertEquals(PhoneLanguage(DictationLanguage.English), phone("en-US"))
@@ -660,7 +660,7 @@ class InsertionTest {
         assertEquals(PhoneLanguage(DictationLanguage.Spanish, others = listOf(DictationLanguage.English, DictationLanguage.Portuguese)),
             phone("es-ES", "en-US", "pt-BR"))
         // A language chosen in Settings, or a pinned layout, is its own reason.
-        assertEquals(PhoneLanguage(DictationLanguage.Spanish, automatic = false), phoneLanguage(DictationLanguage.Spanish, null, listOf(Locale.forLanguageTag("ja-JP"))))
+        assertEquals(PhoneLanguage(DictationLanguage.Spanish, automatic = false), phoneLanguage(DictationLanguage.Spanish, null, listOf(Locale.forLanguageTag("ko-KR"))))
         assertEquals(PhoneLanguage(DictationLanguage.German, automatic = false), phoneLanguage(null, Spoken.German, listOf(Locale.forLanguageTag("pt-BR"), Locale.ENGLISH)))
     }
     @Test fun polishAndRussianAreDictationLanguagesWithoutEnglishRules() {

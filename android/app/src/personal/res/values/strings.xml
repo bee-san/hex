@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- This fork's personal build, named apart from the Play app and Hex Preview where both may be installed. -->
+<resources>
+    <string name="app_name" translatable="false">Hex Personal</string>
+    <string name="setup_keyboard">Hex Personal keyboard</string>
+    <string name="setup_keyboard_enabled">Choose Hex Personal in the list</string>
+    <string name="setup_choose_hex">Choose Hex Personal keyboard</string>
+    <string name="keyboard_hint_microphone">Allow the microphone in Hex Personal</string>
+</resources>

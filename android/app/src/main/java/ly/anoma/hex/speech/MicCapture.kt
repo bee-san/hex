@@ -254,7 +254,7 @@ internal class MicCapture(
         active = null
         queue.forEach { it.cancelled = true }
         queue.clear()
-        decoding?.takeIf { it.cancelled }?.let { recognizer.abort(it.job) }
+        decoding?.takeIf { it.cancelled }?.let { recognizer.abort(it.job); Summary.discard(it.job) }
         publish(SpeechPhase.Idle)
     }
 
@@ -341,7 +341,14 @@ internal class MicCapture(
                 if (ticket.cancelled) return@execute
                 // Labs › Automatic listens for the language: formatted and inserted in the language it was written in.
                 val options = heard.spoken?.let(ticket.options::writtenIn) ?: ticket.options
-                when (val text = heard.text?.let { SpokenText.format(it, options) }) {
+                // "Compact this" at the end asks for a summary; the cleanup tagger takes the ums and false starts out of
+                // English first, then the style formats it.
+                val compact = heard.text?.let(Summary::asked)
+                val said = (compact ?: heard.text)?.let { Cleanup.apply(context, it, options, engineFor(options) == Engine.English) }
+                val formatted = said?.let { SpokenText.format(it, options) }
+                val summary = if (compact != null && !formatted.isNullOrBlank()) Summary.summarise(context, formatted, ticket.job) else null
+                if (ticket.cancelled) return@execute
+                when (val text = summary ?: formatted) {
                     null -> complete(ticket, "Couldn’t transcribe. Try again.", failed = true)
                     "" -> complete(ticket, "No speech heard")
                     else -> complete(ticket, dictationNote(note, heard.note), text, heard.text, options)

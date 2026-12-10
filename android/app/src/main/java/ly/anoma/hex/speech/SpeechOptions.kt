@@ -16,6 +16,8 @@ internal enum class Spoken(val code: String, val label: String, val hasModel: Bo
     English("en", "English"), Spanish("es", "Español"), German("de", "Deutsch"), Norwegian("no", "Norsk"),
     French("fr", "Français"), Italian("it", "Italiano"), Portuguese("pt", "Português"),
     Russian("ru", "Русский", hasModel = false), Hungarian("hu", "Magyar", hasModel = false),
+    // Romaji on the English keys, turned into kana and kanji by Mozc.
+    Japanese("ja", "日本語", hasModel = false),
     // Apple's Arabic keyboard's rows and holds, as iPhone Hex draws them (iOS KeyboardLanguage.swift, #2433):
     // Arabic writes without capitals, so shift types the same letters, and its digits are Eastern Arabic.
     Arabic("ar", "العربية", hasModel = false, labs = true);
@@ -45,7 +47,9 @@ internal enum class DictationLanguage(val code: String, val label: String, val l
     Portuguese("pt", "Português", Spoken.Portuguese),
     // Polish has no layout of its own yet: its letters are held on the English keys. Russian has its ЙЦУКЕН
     // keys and Hungarian its QWERTZ, but neither has a typing model yet, so their letters type as tapped.
-    Polish("pl", "Polski", null), Russian("ru", "Русский", Spoken.Russian), Hungarian("hu", "Magyar", Spoken.Hungarian);
+    Polish("pl", "Polski", null), Russian("ru", "Русский", Spoken.Russian), Hungarian("hu", "Magyar", Spoken.Hungarian),
+    // Written by the Japanese model once it is downloaded (ModelStore.japanese), else by Whisper small.
+    Japanese("ja", "日本語", Spoken.Japanese);
 
     companion object {
         fun matching(code: String?): DictationLanguage? = when (code) {
@@ -238,7 +242,7 @@ internal class SpeechPreferences(private val context: Context) {
         set(value) { prefs.edit().putString("wordReplacements", WordReplacements.encode(WordReplacements.valid(value))).apply() }
     // Labs › Faster English dictation, off by default: English dictations use the downloaded faster model once it is there.
     var fastEnglish: Boolean
-        get() = prefs.getBoolean("fastEnglish", false)
+        get() = prefs.getBoolean("fastEnglish", true)
         set(value) { prefs.edit().putBoolean("fastEnglish", value).apply() }
     // Faster English dictation turned off by hand (its switch or Delete download): Labs › Pick the English model for this
     // phone never turns it on again. Kept when that lab goes off.
@@ -249,6 +253,10 @@ internal class SpeechPreferences(private val context: Context) {
     var pickModel: Boolean
         get() = prefs.getBoolean("pickModel", false)
         set(value) { prefs.edit().putBoolean("pickModel", value).apply() }
+    // Labs › Dictation › Compact this with Gemma: summaries come from the downloaded Gemma 4 E2B, not Gemini Nano.
+    var summariseWithGemma: Boolean
+        get() = prefs.getBoolean("summariseWithGemma", false)
+        set(value) { prefs.edit().putBoolean("summariseWithGemma", value).apply() }
     // Labs › Learn from my fixes: learn from dictation edits and apply what was learned, off by default.
     var learnFixes: Boolean
         get() = prefs.getBoolean("learnFixes", false)
