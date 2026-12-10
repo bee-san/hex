@@ -1,0 +1,61 @@
+# Builds Mozc's Android library (libmozc.so, arm64) and its open-source dictionary (mozc.data) at a pinned commit,
+# and attaches both to a release named mozc-<commit>, which the Android build downloads and checks by SHA-256.
+# Mozc's Bazel build fetches its dependencies from GitHub, so it runs here rather than on a machine without that.
+name: Mozc for Android
+
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/mozc-android.yml']
+
+permissions:
+  contents: write
+
+env:
+  MOZC_COMMIT: 2b9916deb8204f121a91e6ddad7bf88f0567d706
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - name: Check out Mozc
+        uses: actions/checkout@v4
+        with:
+          repository: google/mozc
+          ref: ${{ env.MOZC_COMMIT }}
+          path: mozc
+          submodules: false
+          persist-credentials: false
+
+      - name: Fetch Mozc's dependencies (Android NDK included)
+        working-directory: mozc/src
+        run: python3 build_tools/update_deps.py
+
+      - name: Build libmozc.so and mozc.data
+        working-directory: mozc/src
+        run: |
+          bazelisk build --config oss_android --config release_build package
+          bazelisk build --config oss_android --config release_build //data_manager/oss:mozc_dataset_for_oss \
+            || bazelisk build --config oss_linux --config release_build //data_manager/oss:mozc_dataset_for_oss
+
+      - name: Collect the files
+        working-directory: mozc/src
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/out" libs
+          unzip -o bazel-bin/android/jni/native_libs.zip -d libs
+          find libs -type f
+          cp "$(find libs -path '*arm64*' -name '*.so' | head -1)" "$GITHUB_WORKSPACE/out/libmozc.so"
+          cp "$(find -L bazel-bin/data_manager/oss -name mozc.data | head -1)" "$GITHUB_WORKSPACE/out/mozc.data"
+          cd "$GITHUB_WORKSPACE/out" && sha256sum libmozc.so mozc.data | tee SHA256SUMS && ls -la
+
+      - name: Attach them to a release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="mozc-${MOZC_COMMIT:0:12}"
+          notes="Mozc's Android library (arm64-v8a) and open-source dictionary, built from google/mozc@${MOZC_COMMIT}."
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 \
+            || gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+                 --title "Mozc ${MOZC_COMMIT:0:12} for Android" --notes "$notes"
+          gh release upload "$tag" out/libmozc.so out/mozc.data out/SHA256SUMS --repo "$GITHUB_REPOSITORY" --clobber
