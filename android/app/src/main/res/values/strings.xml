@@ -154,11 +154,13 @@
     <string name="settings_licences">Open-source licences</string>
     <string name="settings_labs">Labs</string>
     <string name="labs_dictation">Dictation</string>
-    <!-- Labs › Dictation: this build's other downloads, and Compact this. -->
+    <!-- Dictation: Hex Personal's downloads, and Compact this. -->
+    <string name="model_cohere">Cohere Transcribe</string>
+    <string name="model_cohere_detail">Writes English and Japanese, several times faster than the speech model above</string>
     <string name="model_japanese">Japanese dictation</string>
     <string name="model_japanese_detail">whisper-ja-760M: Japanese dictation uses it only when Cohere isn\'t downloaded</string>
-    <string name="model_cleanup">Clean up what I say</string>
-    <string name="model_cleanup_detail">Takes ums and false starts out of English</string>
+    <string name="model_cleanup">Cleanup model</string>
+    <string name="model_cleanup_detail">Clean up what I say uses it to take ums, repeats and false starts out of English</string>
     <string name="model_summary">Compact this</string>
     <string name="model_summary_detail">End a dictation with “compact this” to type a summary of it instead. Gemini Nano writes it on phones that have it; Gemma 4 E2B on any phone, once downloaded.</string>
     <string name="nano_checking">Gemini Nano: checking this phone…</string>
