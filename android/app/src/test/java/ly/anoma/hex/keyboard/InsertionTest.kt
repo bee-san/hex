@@ -285,6 +285,18 @@ class InsertionTest {
         assertEquals(0, delete.move(870f)); assertEquals(false, delete.tap)
         assertEquals(1, delete.move(840f)); assertEquals(2, delete.move(750f)); assertEquals(0, delete.move(900f))
     }
+    @Test fun aHeldDeleteKeepsRepeatingThroughAThumbsDrift() {
+        // At a 2.625 density: a thumb that drifts 20 px (about 8 dp, Android's touch slop) either way before the repeat
+        // still repeats; one that moves past 24 dp doesn't, and still deletes once on the lift.
+        val density = 2.625f
+        val delete = DeleteGesture(KeyboardMetrics.DELETE_START * density, KeyboardMetrics.DELETE_STEP * density,
+            KeyboardMetrics.DELETE_CANCEL * density, KeyboardMetrics.DELETE_STILL * density)
+        delete.down(1000f)
+        delete.move(980f); delete.move(1020f)
+        assertEquals(true, delete.still); assertEquals(true, delete.tap)
+        delete.move(930f)
+        assertEquals(false, delete.still); assertEquals(true, delete.tap)
+    }
     // iOS TranscriptCleanupTests: spoken "@" and counts (English only, every style but Verbatim).
     @Test fun spokenAtSignsBecomeAddresses() {
         for ((spoken, written) in listOf(

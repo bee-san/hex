@@ -161,7 +161,7 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
         else { spaceKey.isPressed = false; spaceKey.performLongClick() }
     }
     private val deleteGesture = DeleteGesture(KeyboardMetrics.DELETE_START * density, KeyboardMetrics.DELETE_STEP * density,
-        KeyboardMetrics.DELETE_CANCEL * density, slop.toFloat())
+        KeyboardMetrics.DELETE_CANCEL * density, KeyboardMetrics.DELETE_STILL * density)
     private var deleteSlide: DeleteSlide? = null
     /** Labs › Keyboard › Tick while sliding: a release tick for each step of a space bar or Delete slide, with Haptics on. */
     private fun slideTick() {

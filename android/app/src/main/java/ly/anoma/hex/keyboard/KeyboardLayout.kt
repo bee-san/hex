@@ -147,6 +147,10 @@ internal object KeyboardMetrics {
     const val DELETE_START = 53f
     const val DELETE_STEP = 36f
     const val DELETE_CANCEL = 32f
+    /** Held delete starts repeating unless the finger moved this far first. A thumb resting on the key drifts more
+     * than Android's touch slop (8 dp) in the 400 ms before the repeat, which left a held delete deleting nothing
+     * until the lift; a slide left that means to select words goes on to [DELETE_START]. */
+    const val DELETE_STILL = 24f
     const val DELETE_REPEAT_DELAY = 400L
     const val DELETE_REPEAT_EVERY = 50L
     /** A key held this long shows what it holds (Gboard's long press: between 300 and 350 ms). */
