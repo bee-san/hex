@@ -1,6 +1,6 @@
 package ly.anoma.hex.speech
 
-/** Faster English dictation (Labs): NVIDIA's Parakeet TDT-CTC 110M through transcribe.cpp, in libhexenglish.so, which
+/** Faster English dictation (Labs): Cohere Transcribe 2.0 Nano through transcribe.cpp, in libhexenglish.so, which
  * is loaded the first time this is used, so never while that switch is off. */
 internal object Parakeet {
     init { System.loadLibrary("hexenglish") }

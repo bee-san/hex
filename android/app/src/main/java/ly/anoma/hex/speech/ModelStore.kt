@@ -49,11 +49,32 @@ internal class ModelStore private constructor(private val name: String, private 
         val small = ModelStore("whisper-small", 190085487L, "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb",
             "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-small-q5_1.bin", "bin",
             wifiFirst = true)
-        /** Labs › Faster English dictation: NVIDIA's Parakeet TDT-CTC 110M, as transcribe.cpp's authors converted it. */
-        val english = ModelStore("parakeet-tdt_ctc-110m", 135373280L, "7dd44c74a331d788a4e5f8b16913b3feb29ced22cf5613aad0e0f6cd30516296",
-            "https://huggingface.co/handy-computer/parakeet-tdt_ctc-110m-gguf/resolve/1c3f0d5378fdd358905cc410a93ed9e64f52d170/parakeet-tdt_ctc-110m-Q8_0.gguf",
+        /** English dictation (Labs › Faster English dictation, on in this build): Cohere Transcribe 2.0 Nano (0.45B,
+         * Apache-2.0), at Q8_0, the file desktop Hex pins. transcribe.cpp's tables give it 1.59% WER on LibriSpeech
+         * test-clean, against Parakeet TDT 0.6B v2's 1.69%, in a smaller download. */
+        val english = ModelStore("cohere-transcribe-2.0-nano", 527797280L, "2afb16bce03e75f2c25aefc3dbc0eaba8734a98a6ddb3bba50147d6b6fcbcd89",
+            "https://huggingface.co/handy-computer/cohere-transcribe-2.0-nano-gguf/resolve/e964315c3683c5c767418452ccce0819f455ac11/cohere-transcribe-2.0-nano-Q8_0.gguf",
+            "gguf", wifiFirst = true)
+        /** Japanese dictation: efwkjn/whisper-ja-760M (Apache-2.0), converted to whisper.cpp's format and quantized to
+         * Q8_0 by this fork's whisper-ja-model workflow, which checks these bytes. SubThx's benchmark of Japanese models
+         * found it the most accurate on short speech. */
+        val japanese = ModelStore("whisper-ja-760m", 874516190L, "897363a2a5c82fbaf89c1ce7ca084addff71d90fdaea13b9dc343b10290292a2",
+            "https://github.com/bee-san/hex/releases/download/whisper-ja-760m/ggml-whisper-ja-760m-q8_0.bin", "bin",
+            wifiFirst = true)
+        /** Clean up what I say: desktop Hex's cleanup tagger (schema 3, INT8 ONNX, tokenizer and runtime.json), the archive
+         * desktop Hex pins from its model-cleanup-tagger-3 release, unpacked by [Cleanup]. */
+        val cleanup = ModelStore("hex-cleanup-tagger-3", 26975342L, "e8e468e3e36b45a0c62f6aab136a49ecb0de451e43690f02bffe5303140c42ce",
+            "https://github.com/anomalyco/hex/releases/download/model-cleanup-tagger-3/HexCleanupTagger-3-onnx.zip", "zip",
+            wifiFirst = true)
+        /** "Compact this": Google's Gemma 4 E2B (Apache-2.0), instruction-tuned, at Q4_0 as Unsloth converted it, which
+         * llama.cpp repacks for the phone's integer dot-product instructions. Run by [Summary]. */
+        val summary = ModelStore("gemma-4-e2b-it", 3041378400L, "31d3a3c630d4e71a7416498c42660dd3805066948acaec76a47e1ffac7010132",
+            "https://huggingface.co/unsloth/gemma-4-E2B-it-GGUF/resolve/0314792d7f1f7e229411f620751375812bb9faf2/gemma-4-E2B-it-Q4_0.gguf",
             "gguf", wifiFirst = true)
     }
+
+    /** The pinned SHA-256 of the file. */
+    val sha256 get() = hash
 
     enum class Problem { Connection, Server, Space }
     sealed interface State {

@@ -97,5 +97,9 @@
             </intent-filter>
             <meta-data android:name="android.speech" android:resource="@xml/recognition_service" />
         </service>
+        <!-- ML Kit (Compact this through Gemini Nano) logs its use to Google through this service; without it the logs
+             are dropped on the phone and nothing is sent. -->
+        <service android:name="com.google.android.datatransport.runtime.backends.TransportBackendDiscovery"
+            tools:node="remove" />
     </application>
 </manifest>

@@ -1,5 +1,7 @@
 package ly.anoma.hex.keyboard
 
+import ly.anoma.hex.keyboard.japanese.JapaneseInput
+
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -98,6 +100,8 @@ internal class KeyboardEngine(
     private val fastTaps: () -> FastTaps? = { null },
     /** Labs › Keyboard › Learn new words: adds a spelling (and its model's language) to Android's personal dictionary. */
     private val learnWord: ((String, String) -> Unit)? = null,
+    /** Japanese typing (Mozc), on the 日本語 layout. */
+    private val japanese: JapaneseInput? = null,
 ) {
     private companion object {
         /** The fix and the decoder's readings wait for this pause in typing: working them out costs a
@@ -222,6 +226,22 @@ internal class KeyboardEngine(
     }
 
     /** The word a physical keyboard was composing is done: the editor keeps it as text, never as a stale region. */
+    /** The Japanese composer, when the 日本語 layout's letters are up in an ordinary text field. */
+    private fun japaneseTyping(): JapaneseInput? =
+        japanese?.takeIf { layoutLanguage() == Spoken.Japanese && !symbols && !secure && !keyEventEditor && pad == null }
+
+    /** Shows Mozc's words for what is being written in the strip. */
+    private fun showJapanese(input: JapaneseInput) {
+        cancelChip()
+        showStrip(input.words.take(Suggestion.SLOTS).map { Suggestion(it, Suggestion.Kind.Word) })
+    }
+
+    /** The field's composition is gone (candidatesStart -1): one Mozc was writing was let go of. */
+    fun compositionRegion(start: Int) {
+        val input = japanese ?: return
+        if (start < 0 && input.composing) { input.lost(); showStrip(emptyList()) }
+    }
+
     private fun endComposing() {
         if (!composing) return
         composing = false; composingStart = -1
@@ -304,6 +324,8 @@ internal class KeyboardEngine(
         tracker.observe()
         selectionSeq++
         selStart = newSelStart; selEnd = newSelEnd
+        // Mozc's composition moves the cursor as it grows: the strip is its words, kept until the composition goes.
+        if (japaneseTyping()?.composing == true) { expectedCaret = -1; pendingCarets.clear(); return }
         dictated?.let { if (!undoable(it)) offerUndo(null) }
         if (oldSelStart != newSelStart || oldSelEnd != newSelEnd) {
             if (expectedCaret >= 0) {
@@ -707,6 +729,7 @@ internal class KeyboardEngine(
     fun letter(text: String, x: Double, y: Double, grid: KeyGrid, explicit: Boolean = false, aimed: Boolean = true) {
         if (searched(text)) return
         if (!target.connected) return
+        japaneseTyping()?.let { input -> edited(); if (input.type(text, target)) { showJapanese(input); inputDone(); return } }
         val speed = keyIn()
         edited(); kept.drop()
         val w = word
@@ -847,6 +870,7 @@ internal class KeyboardEngine(
      * inside a word); and a word being typed with a letter after the cursor (Gmail's Smart Compose text)
      * goes in with its space before that text rather than a tap that does nothing. */
     fun pickSuggestion(text: String) {
+        japaneseTyping()?.takeIf { it.composing }?.let { input -> edited(); if (input.pick(text, target)) { showJapanese(input); return } }
         val w = word ?: return
         if (pickSwiped(text)) return
         edited()
@@ -938,6 +962,7 @@ internal class KeyboardEngine(
     fun space(point: KeyPoint? = null, grid: KeyGrid? = null) {
         if (searched(" ")) return
         if (!target.connected) return
+        japaneseTyping()?.let { input -> if (input.space(target)) { edited(); showJapanese(input); return } }
         keyIn()
         edited()
         // The word a physical keyboard typed is composing text: a space replaces it, so it becomes plain text first.
@@ -1035,6 +1060,9 @@ internal class KeyboardEngine(
     fun type(value: String) {
         if (searched(value)) return
         if (!target.connected) return
+        japaneseTyping()?.let { input -> if (value != " " && input.type(value, target)) { edited(); showJapanese(input); return } }
+        // A mark from the ?123 page types the composition first, as Mozc's own marks do.
+        japanese?.takeIf { it.composing && japaneseTyping() == null }?.let { it.finish(target); showStrip(emptyList()) }
         keyIn()
         edited()
         // A mark or digit committed over a physical keyboard's word would replace it, as commitText does.
@@ -1103,6 +1131,7 @@ internal class KeyboardEngine(
     fun delete() {
         emojiQuery?.let { it.delete(); return }
         if (!target.connected) return
+        japaneseTyping()?.let { input -> if (input.delete(target)) { edited(); showJapanese(input); return } }
         endComposing()
         keyIn(); kept.drop()
         // Hex's own Delete is the person removing text, so a field that then empties was cleared by them.
@@ -1150,6 +1179,7 @@ internal class KeyboardEngine(
 
     fun enter() {
         emojiQuery?.let { it.enter(); return }
+        japaneseTyping()?.let { input -> if (input.enter(target)) { edited(); showJapanese(input); return } }
         edited()
         endComposing()
         val b = if (keyEventEditor) "" else before()
@@ -1224,6 +1254,7 @@ internal class KeyboardEngine(
 
     /** The editor or the keyboard went away: forget the word, never carry it to the next field. */
     fun leave() {
+        japanese?.let { if (it.composing) { target.finishComposing(); it.lost() } }
         tracker.finish(); main?.removeCallbacks(checkDictation)
         adaptive?.forget(); adaptive?.save()
         shift.reset()

@@ -1,11 +1,19 @@
 # Fails the build if a native library imports a call that starts, replaces or traces a process, or loads a shared
-# object, or exports anything but JNI entry points.
+# object, or exports anything but JNI entry points. ALLOW names calls this one library may import, and ANY_EXPORTS lets
+# it export more; the build passes them only for the libraries it names.
 execute_process(COMMAND "${NM}" -D --undefined-only "${LIB}" OUTPUT_VARIABLE imports COMMAND_ERROR_IS_FATAL ANY)
 foreach(name fork execlp execve prctl dlopen system)
+    list(FIND ALLOW "${name}" allowed)
+    if(allowed GREATER -1)
+        continue()
+    endif()
     if(imports MATCHES " U ${name}(@|\n)")
         message(FATAL_ERROR "${LIB} imports ${name}")
     endif()
 endforeach()
+if(ANY_EXPORTS)
+    return()
+endif()
 execute_process(COMMAND "${NM}" -D --defined-only "${LIB}" OUTPUT_VARIABLE exports COMMAND_ERROR_IS_FATAL ANY)
 string(REGEX REPLACE "\n$" "" exports "${exports}")
 string(REPLACE "\n" ";" exports "${exports}")

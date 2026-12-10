@@ -11,6 +11,11 @@ internal fun engineFor(options: SpeechOptions): Engine =
     if (options.fastEnglish && options.spoken == DictationLanguage.English && !options.translate && options.candidates.size <= 1)
         Engine.English else Engine.Standard
 
+/** Japanese dictation is written by the Japanese model (whisper-ja-760M) once it is downloaded: Japanese alone, not
+ * translated, and not Automatic choosing among several languages, as for the faster English model. */
+internal fun japaneseFor(options: SpeechOptions): Boolean =
+    options.spoken == DictationLanguage.Japanese && !options.translate && options.candidates.size <= 1
+
 /** Why the faster model couldn't run: no verified file (missing, or failing its SHA-256), Android short of memory for
  * it (before loading it, or its load ran out), or a load that failed otherwise. */
 internal enum class Unready { NoFile, LowMemory, LoadFailed }

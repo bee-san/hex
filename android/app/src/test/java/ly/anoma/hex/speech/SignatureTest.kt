@@ -155,7 +155,7 @@ class FastEnglishRoutingTest {
         val dir = createTempDirectory().toFile()
         // The right size, the wrong bytes: installed by size, refused by its SHA-256.
         val file = File(dir, ModelStore.english.fileName)
-        RandomAccessFile(file, "rw").use { it.setLength(135_373_280L) }
+        RandomAccessFile(file, "rw").use { it.setLength(527_797_280L) }
         assertNotNull(ModelStore.english.installedIn(dir))
         assertEquals(null, ModelStore.english.verifiedIn(dir))
         assertFalse(file.exists())

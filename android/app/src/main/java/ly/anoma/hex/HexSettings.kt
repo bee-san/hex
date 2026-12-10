@@ -16,6 +16,8 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.*
+import com.google.mlkit.genai.common.FeatureStatus
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -106,6 +108,63 @@ internal val HoldDelay.label get() = when (this) {
 }
 
 /** Faster English dictation's download problem, on its Labs row and the Dictation page's line. */
+/** One of this build's downloads: what it is for, and its download, progress or Delete download, as faster English
+ * dictation's row has them. */
+@Composable
+private fun ModelRow(title: String, detail: String, store: ModelStore) {
+    val context = LocalContext.current
+    val state = store.state.collectAsState().value
+    val size = store.megabytes
+    Entry(title, note = detail, value = "", noteLines = 2)
+    when (state) {
+        ModelStore.State.Available -> Entry(stringResource(R.string.fast_english_download, size), value = "",
+            action = { store.download(context) })
+        ModelStore.State.WaitingForWifi -> Entry(stringResource(R.string.fast_english_waiting_wifi, size),
+            value = stringResource(R.string.model_use_mobile_data), action = { store.useMobileData(context) }, titleLines = 2)
+        is ModelStore.State.Loading -> Entry(stringResource(R.string.fast_english_loading, size, state.percent))
+        is ModelStore.State.Retry -> Entry(stringResource(fastEnglishProblem(state.problem)),
+            value = stringResource(R.string.model_try_again), action = { store.download(context) })
+        ModelStore.State.Ready -> Entry(stringResource(R.string.fast_english_ready, size),
+            value = stringResource(R.string.fast_english_delete), action = { store.delete(context) })
+    }
+}
+
+/** Labs › Dictation › Compact this: whether Gemini Nano is on this phone (and its download through Android), Gemma's
+ * download, and the choice of Gemma for every summary. */
+@Composable
+private fun CompactThis(speech: SpeechPreferences) {
+    val context = LocalContext.current
+    var nano by remember { mutableStateOf<Int?>(null) }
+    var asking by remember { mutableIntStateOf(0) }
+    LaunchedEffect(asking) {
+        nano = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Summary.nanoStatus(context.applicationContext) }
+    }
+    val scope = rememberCoroutineScope()
+    Entry(stringResource(R.string.model_summary), note = stringResource(R.string.model_summary_detail), value = "",
+        noteLines = Int.MAX_VALUE)
+    Rule()
+    when (nano) {
+        null -> Entry(stringResource(R.string.nano_checking), value = "")
+        FeatureStatus.AVAILABLE -> Entry(stringResource(R.string.nano_ready), value = "")
+        FeatureStatus.DOWNLOADABLE -> Entry(stringResource(R.string.nano_downloadable), action = {
+            nano = FeatureStatus.DOWNLOADING
+            scope.launch {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Summary.downloadNano(context.applicationContext) }
+                asking++
+            }
+        })
+        FeatureStatus.DOWNLOADING -> Entry(stringResource(R.string.nano_downloading), value = "")
+        else -> Entry(stringResource(R.string.nano_unavailable), value = "")
+    }
+    Rule()
+    ModelRow(stringResource(R.string.model_gemma), stringResource(R.string.model_gemma_detail), ModelStore.summary)
+    Rule()
+    val gemma = ModelStore.summary.state.collectAsState().value == ModelStore.State.Ready
+    var withGemma by remember { mutableStateOf(speech.summariseWithGemma) }
+    Toggle(stringResource(R.string.summarise_with_gemma), stringResource(R.string.summarise_with_gemma_detail),
+        withGemma && gemma, enabled = gemma) { speech.summariseWithGemma = it; withGemma = it }
+}
+
 private fun fastEnglishProblem(problem: ModelStore.Problem) = when (problem) {
     ModelStore.Problem.Connection -> R.string.fast_english_no_connection
     ModelStore.Problem.Space -> R.string.fast_english_no_space
@@ -488,6 +547,14 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Label(stringResource(R.string.labs_dictation), muted = true, size = 14,
                                 mod = Modifier.padding(start = 16.dp))
+                            // This build's other models, each downloaded only from its own row.
+                            Card {
+                                ModelRow(stringResource(R.string.model_japanese), stringResource(R.string.model_japanese_detail), ModelStore.japanese)
+                                Rule()
+                                ModelRow(stringResource(R.string.model_cleanup), stringResource(R.string.model_cleanup_detail), ModelStore.cleanup)
+                                Rule()
+                                CompactThis(speech)
+                            }
                             Card {
                                 val size = ModelStore.english.megabytes
                                                 // Its line says what the download is and what stays as it was, and is never cut off, however

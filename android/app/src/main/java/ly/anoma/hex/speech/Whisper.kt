@@ -35,7 +35,8 @@ internal interface Recognizer {
 internal const val LOW_MEMORY_NOTE = "Low on memory: used standard dictation."
 
 internal class LocalSpeech(private val app: Context) : Recognizer {
-    override fun prepare(options: SpeechOptions) = SpeechModel.prepare(app, engineFor(options))
+    override fun prepare(options: SpeechOptions) =
+        SpeechModel.prepare(app, engineFor(options), japaneseFor(options)).also { if (Cleanup.applies(options)) Cleanup.prepare(app) }
     override fun decode(pcm: ShortArray, count: Int, options: SpeechOptions, job: Long): Heard {
         val decoded = SpeechModel.decode(app, pcm, count, options, job)
         return Heard(decoded.text, if (decoded.lowMemory && lowMemoryNoteDue()) LOW_MEMORY_NOTE else null,
@@ -84,13 +85,13 @@ internal object SpeechModel {
         }
     }
 
-    /** One thread per fast core, at most four: the work is split evenly, so a slow core holds up the
+    /** One thread per fast core, at most six (the S24 Ultra's X4 and five A720s): the work is split evenly, so a slow core holds up the
      * rest. A core is fast with at least half the strongest core's capacity as the kernel rates it
      * (cpu_capacity: 2 of 8 on a Snapdragon 695, all 8 on an 8 Elite); unrated cores all count. */
     internal val threads: Int by lazy {
         val rated = capacities.filterNotNull()
         val fast = if (rated.size == capacities.size && rated.max() > 0) rated.count { it * 2 >= rated.max() } else capacities.size
-        fast.coerceIn(1, 4)
+        fast.coerceIn(1, 6)
     }
 
     /** The cores [threads] counts, for the pool the model keeps ([open]): 0 when Hex can't tell them apart. */
@@ -111,9 +112,9 @@ internal object SpeechModel {
     /** Models opened since the process started (today's or the faster one), so a caller can tell whether a load read one. */
     private var opened = 0L
 
-    @Synchronized fun prepare(app: Context, engine: Engine): Boolean {
+    @Synchronized fun prepare(app: Context, engine: Engine, japanese: Boolean = false): Boolean {
         val before = opened
-        if (engine == Engine.Standard || openEnglish(app) != null) { load(app); ensurePool() }
+        if (engine == Engine.Standard || openEnglish(app) != null) { load(app, japanese); ensurePool() }
         keep()
         return opened != before
     }
@@ -143,7 +144,7 @@ internal object SpeechModel {
         val decoded = transcribe(engineFor(options), pcm, count, { abandoned == job },
             english = { audio, n -> openEnglish(app) ?: decodeEnglish(app, audio, n, options.recognitionHints, job) },
             standard = { audio, n -> decodeStandard(app, audio, n, options.languages.joinToString(",") { it.code }, options.translate,
-                whisperPrompt(options.recognitionHints), job) })
+                whisperPrompt(options.recognitionHints), job, japaneseFor(options)) })
         val ended = System.nanoTime()
         val started = if (decodeAt != 0L) decodeAt else ended
         val processor = cpuMs().let { if (it < 0 || decodeCpu < 0) -1L else it - decodeCpu }
@@ -192,8 +193,9 @@ internal object SpeechModel {
         return model.index(word) >= 0 && (model.capitals?.percent(word) ?: -1) < 0 && model.spellings?.of(word) == null
     }
 
-    private fun decodeStandard(app: Context, pcm: ShortArray, count: Int, language: String, translate: Boolean, prompt: String?, job: Long): String? {
-        val small = load(app)
+    private fun decodeStandard(app: Context, pcm: ShortArray, count: Int, language: String, translate: Boolean, prompt: String?, job: Long,
+                               japanese: Boolean = false): String? {
+        val small = load(app, japanese)
         ensurePool()
         decodeStarts()
         // whisper.cpp's timings belong to this decode only once one ran; with no model they are an earlier one's.
@@ -201,8 +203,9 @@ internal object SpeechModel {
         var bytes = if (handle != 0L) Whisper.decode(handle, small, pcm, count, threads, language, translate, prompt, job) else null
         // Unusable downloaded weights are removed and fall back to the bundled model.
         if (bytes == null && small && abandoned != job) {
+            val store = if (loaded == ModelStore.japanese.installed(app)?.absolutePath) ModelStore.japanese else ModelStore.small
             unload()
-            ModelStore.small.delete(app)
+            store.delete(app)
             if (open(app, null)) { whisperRan = true; bytes = Whisper.decode(handle, false, pcm, count, threads, language, translate, prompt, job) }
         }
         return bytes?.decodeToString()?.trim()
@@ -258,17 +261,20 @@ internal object SpeechModel {
     /** Frees the model off the caller's thread (it may wait for a dictation in progress). */
     fun releaseSoon() { timer.execute(::release) }
 
-    @Synchronized private fun release() { pending?.cancel(false); pending = null; unload(); freeEnglish() }
+    @Synchronized private fun release() { pending?.cancel(false); pending = null; unload(); freeEnglish(); Summary.release(); Cleanup.free() }
 
-    /** Returns whether the downloaded model is the one loaded. */
-    private fun load(app: Context): Boolean {
-        val installed = ModelStore.small.installed(app)?.absolutePath
+    /** Returns whether a downloaded model is the one loaded: the Japanese one for a [japanese] dictation once it is
+     * downloaded, else Whisper small. */
+    private fun load(app: Context, japanese: Boolean = false): Boolean {
+        val store = if (japanese && ModelStore.japanese.installed(app) != null) ModelStore.japanese else ModelStore.small
+        val installed = store.installed(app)?.absolutePath
         if (handle != 0L && loaded == (installed ?: "")) return installed != null
         unload(); freeEnglish()
-        val path = ModelStore.small.verified(app)?.absolutePath
+        val path = store.verified(app)?.absolutePath
         if (path != null) {
             if (open(app, path)) return true
-            ModelStore.small.delete(app)
+            store.delete(app)
+            if (store != ModelStore.small) return load(app)
         }
         open(app, null)
         return false
