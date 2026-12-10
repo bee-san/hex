@@ -102,6 +102,8 @@ internal class KeyboardEngine(
     private val learnWord: ((String, String) -> Unit)? = null,
     /** Japanese typing (Mozc), on the 日本語 layout. */
     private val japanese: JapaneseInput? = null,
+    /** Dictation › Learn how I write: keeps a message you typed once it goes ([TypedMessages]); null keeps none. */
+    keepTyped: ((String) -> Unit)? = null,
 ) {
     private companion object {
         /** The fix and the decoder's readings wait for this pause in typing: working them out costs a
@@ -276,6 +278,7 @@ internal class KeyboardEngine(
     // Labs › Learn from my fixes: the dictation just inserted, followed by anchors until it settles (60 s, a new
     // dictation, or leaving the field). It holds text only in memory and reports only what it saw in place.
     private val tracker = DictationTracker(target, clock) { learned?.invoke(it) }
+    private val typed = keepTyped?.let { TypedMessages(target, it, clock, main) }
     private val checkDictation = object : Runnable {
         override fun run() {
             tracker.observe()
@@ -305,6 +308,7 @@ internal class KeyboardEngine(
             selStart = attribute.initialSelStart; selEnd = attribute.initialSelEnd
             return
         }
+        typed?.left()
         tracker.finish()
         edited()
         // The previous field's word, composing region and all, is gone with it.
@@ -317,6 +321,7 @@ internal class KeyboardEngine(
         exactField = field.exact
         keyEventEditor = field.keyEvents
         learnsTyping = field.learns
+        typed?.field(field.learns && field.corrects && !field.secure)
         resetTyping(); word = null; clearSpaces(); forgetSwipe(); toldSwipe = false
         adaptive = adaptiveTouch(); adaptive?.beginSession()
         fast = fastTaps()
@@ -329,6 +334,7 @@ internal class KeyboardEngine(
 
     fun updateSelection(oldSelStart: Int, oldSelEnd: Int, newSelStart: Int, newSelEnd: Int) {
         tracker.observe()
+        typed?.changed(newSelStart, newSelEnd)
         selectionSeq++
         selStart = newSelStart; selEnd = newSelEnd
         // Mozc's composition moves the cursor as it grows: the strip is its words, kept until the composition goes.
@@ -1143,7 +1149,7 @@ internal class KeyboardEngine(
         endComposing()
         keyIn(); kept.drop()
         // Hex's own Delete is the person removing text, so a field that then empties was cleared by them.
-        tracker.keyboardRemoved()
+        tracker.keyboardRemoved(); typed?.deleted()
         // A TYPE_NULL field's text can't be read back, and its editor takes no surrounding-text delete: a
         // delete is the key press itself, one per call, and a held key repeats the call as Gboard's does.
         if (keyEventEditor) {
@@ -1183,7 +1189,7 @@ internal class KeyboardEngine(
     }
     /** Text went in through the editor's own paste (the strip's Paste tool): the word in progress is not
      * what is before the cursor any more. */
-    fun pasted() { edited(); adaptive?.forget(); resetTyping(); clearSpaces(); showStrip(emptyList()) }
+    fun pasted() { typed?.dictated(); edited(); adaptive?.forget(); resetTyping(); clearSpaces(); showStrip(emptyList()) }
 
     fun enter() {
         emojiQuery?.let { it.enter(); return }
@@ -1202,11 +1208,12 @@ internal class KeyboardEngine(
             b
         }
         resetTyping(); clearSpaces(); showStrip(emptyList())
+        typed?.sending()
         val info = editor
         // Only a multi-line field takes "\n" as text; a one-line field without an action gets the Enter key (#2864).
         when (EnterPress.run(target, info?.inputType ?: (InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE),
             info?.imeOptions ?: 0, info?.actionLabel, info?.actionId ?: 0)) {
-            EnterPress.Action -> tracker.sent()
+            EnterPress.Action -> { tracker.sent(); typed?.sent() }
             EnterPress.LineBreak -> {
                 if (commitToTarget("\n") && word != null) showPredictions(advanceBefore(afterSwap, 0, "\n"))
                 inputDone()
@@ -1240,14 +1247,14 @@ internal class KeyboardEngine(
         if (emojiQuery != null || !feedback.deleteWords || secure || keyEventEditor || selStart < 0 || selStart != selEnd || !target.connected) return -1
         val before = target.before(2000) ?: return -1
         val length = DeleteSlide.wordLengths(before).firstOrNull() ?: return 0
-        tracker.keyboardRemoved()
+        tracker.keyboardRemoved(); typed?.deleted()
         edited(); adaptive?.forget(); resetTyping(); clearSpaces(); showStrip(emptyList())
         return if (deleteBeforeTarget(length)) length else -1
     }
     /** The delete slide lifted with words selected: they go. */
     fun deleteSelection() {
         if (emojiQuery != null || !target.connected) return
-        tracker.keyboardRemoved()
+        tracker.keyboardRemoved(); typed?.deleted()
         edited(); adaptive?.forget()
         commitToTarget(""); resetTyping(); showStrip(emptyList())
     }
@@ -1264,6 +1271,8 @@ internal class KeyboardEngine(
     /** The editor or the keyboard went away: forget the word, never carry it to the next field. */
     fun leave() {
         japanese?.let { if (it.composing) { target.finishComposing(); it.lost() } }
+        // The keyboard may go before the field does: what was typed is read while the field is still there.
+        typed?.sending()
         tracker.finish(); main?.removeCallbacks(checkDictation)
         adaptive?.forget(); adaptive?.save()
         shift.reset()
@@ -1281,6 +1290,7 @@ internal class KeyboardEngine(
         if (!target.connected) return
         settleJapanese()
         endComposing()
+        typed?.dictated()
         val before = if (secure) null else target.before(maxOf(64, continuation.reach))
         // The lab's anchors; off, the single character spacing has always read.
         val after = target.after(if (learn) DictationTracker.anchorLength else 1)
@@ -1382,6 +1392,7 @@ internal class KeyboardEngine(
     /** Any edit through the keys ends the Undo dictation offer, a signed dictation's effect on the next, and the
      * last key press's read of the text after the cursor. */
     private fun edited() {
+        typed?.typed()
         afterRead = false
         if (dictated != null) offerUndo(null); continuation.clear(); forgetSwipe(); retries.forget()
     }

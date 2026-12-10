@@ -45,6 +45,7 @@ import ly.anoma.hex.diagnostics.Diagnostics
 import ly.anoma.hex.speech.LOW_MEMORY_NOTE
 import ly.anoma.hex.speech.MIC_MUTED_NOTE
 import ly.anoma.hex.speech.LocalSpeech
+import ly.anoma.hex.speech.WritingSamples
 import ly.anoma.hex.speech.DictationFixStore
 import ly.anoma.hex.speech.DictationPlace
 import ly.anoma.hex.speech.MicCapture
@@ -172,7 +173,8 @@ class HexKeyboard : InputMethodService() {
             adaptiveTouch = { if (feedback.adaptiveTouch) AdaptiveTouchStore.get(this) else null },
             fastTaps = { if (feedback.fastTaps) FastTaps(feedback.fastTapsGain) { feedback.fastTapsGain = it } else null },
             swipeUnavailable = ::swipeUnavailable,
-            learnWord = ::learnWord)
+            learnWord = ::learnWord,
+            keepTyped = { message -> if (preferences.learnStyle) words.execute { WritingSamples.add(this, message) } })
     }
     /** Labs › Keyboard › Emoji search's index, read the first time a search opens. */
     internal val emojiSearchIndex by lazy { EmojiSearchIndex(assets, words) }

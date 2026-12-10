@@ -162,16 +162,17 @@
     <string name="model_cleanup">Cleanup model</string>
     <string name="model_cleanup_detail">Clean up what I say uses it to take ums, repeats and false starts out of English</string>
     <string name="model_summary">Compact this</string>
-    <string name="model_summary_detail">End a dictation with “compact this” to type a summary of it instead. Gemini Nano writes it on phones that have it; Gemma 4 E2B on any phone, once downloaded.</string>
+    <string name="model_summary_detail">End a dictation with “compact this” to type it as a shorter message, written the way you write. Gemma 4 E2B writes it once downloaded; without it, Gemini Nano types a three-point summary on phones that have it.</string>
     <string name="nano_checking">Gemini Nano: checking this phone…</string>
     <string name="nano_ready">Gemini Nano: ready</string>
     <string name="nano_downloadable">Gemini Nano: download through Android</string>
     <string name="nano_downloading">Gemini Nano: downloading…</string>
     <string name="nano_unavailable">Gemini Nano isn’t on this phone</string>
     <string name="model_gemma">Gemma 4 E2B</string>
-    <string name="model_gemma_detail">Summarises when Gemini Nano can’t: this phone hasn’t got it, or the dictation is under about 400 characters</string>
-    <string name="summarise_with_gemma">Compact this with Gemma</string>
-    <string name="summarise_with_gemma_detail">Gemma writes every summary, not Gemini Nano. Needs Gemma downloaded.</string>
+    <string name="model_gemma_detail">Writes “compact this” in your words and style, on the phone</string>
+    <string name="learn_style">Learn how I write</string>
+    <string name="learn_style_detail">Keeps the last 30 messages you type with Hex, on this phone only, so “compact this” writes like you. Never from passwords, incognito tabs or anything you dictated. Turning it off forgets them.</string>
+    <string name="learn_style_count">%1$d messages so far</string>
     <!-- Labs › Dictation › Faster English dictation. Never name a speech engine or model in these. %1$d: the download's
          size in MB (ModelStore.english). -->
     <string name="fast_english">Faster English dictation</string>

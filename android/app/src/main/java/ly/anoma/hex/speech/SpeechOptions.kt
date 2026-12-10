@@ -254,10 +254,11 @@ internal class SpeechPreferences(private val context: Context) {
     var pickModel: Boolean
         get() = prefs.getBoolean("pickModel", false)
         set(value) { prefs.edit().putBoolean("pickModel", value).apply() }
-    // Labs › Dictation › Compact this with Gemma: summaries come from the downloaded Gemma 4 E2B, not Gemini Nano.
-    var summariseWithGemma: Boolean
-        get() = prefs.getBoolean("summariseWithGemma", false)
-        set(value) { prefs.edit().putBoolean("summariseWithGemma", value).apply() }
+    // Dictation › Learn how I write: the messages you type are kept on the phone (WritingSamples) for "compact this"
+    // to write like you. On by default in this build; turning it off forgets them.
+    var learnStyle: Boolean
+        get() = prefs.getBoolean("learnStyle", true)
+        set(value) { prefs.edit().putBoolean("learnStyle", value).apply() }
     // Labs › Learn from my fixes: learn from dictation edits and apply what was learned, off by default.
     var learnFixes: Boolean
         get() = prefs.getBoolean("learnFixes", false)
