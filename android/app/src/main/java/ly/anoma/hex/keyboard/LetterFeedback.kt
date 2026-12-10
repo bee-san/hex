@@ -23,7 +23,7 @@ internal class LetterFeedback(private val host: ViewGroup, private val paints: K
     // While a held key's list is open the keys behind it fade, as Gboard's do, so the list's edges never
     // sit against half a key.
     private val scrim = View(context).apply {
-        setBackgroundColor(context.getColor(R.color.keyboard)); alpha = 0.67f
+        setBackgroundColor(paints.background); alpha = 0.67f
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
     }
     private var dimmed = false

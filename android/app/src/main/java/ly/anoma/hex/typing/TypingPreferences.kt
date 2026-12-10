@@ -262,13 +262,13 @@ internal class TypingPreferences(private val prefs: SharedPreferences) {
     var holdDelay: HoldDelay
         get() = HoldDelay.of(prefs.getString(HOLD_DELAY, null))
         set(value) { prefs.edit().putString(HOLD_DELAY, value.key).apply() }
-    /** Labs › Keyboard › Key colors: the keys in [keyColor]'s colours, off by default. */
+    /** Labs › Keyboard › Key colors: the keys in [keyColor]'s colours, on by default in this build. */
     var keyColors: Boolean
-        get() = prefs.getBoolean(KEY_COLORS, false)
+        get() = prefs.getBoolean(KEY_COLORS, true)
         set(value) { prefs.edit().putBoolean(KEY_COLORS, value).apply() }
-    /** Labs › Keyboard › Key colors › Color: Automatic until a theme is chosen; kept while the lab is off. */
+    /** Labs › Keyboard › Key colors › Color: Miku until another is chosen; kept while the lab is off. */
     var keyColor: KeyColor
-        get() = KeyColor.of(prefs.getString(KEY_COLOR, null))
+        get() = KeyColor.of(prefs.getString(KEY_COLOR, null) ?: KeyColor.Miku.key)
         set(value) { prefs.edit().putString(KEY_COLOR, value.key).apply() }
     /** The colours the keys are drawn in: [keyColor] while the lab is on, else Automatic. */
     val drawnKeyColor get() = if (keyColors) keyColor else KeyColor.Automatic
