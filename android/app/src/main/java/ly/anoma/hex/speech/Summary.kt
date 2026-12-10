@@ -32,12 +32,15 @@ internal object Summary {
     private var used = false
     /** Gemini Nano's summary under way, and its dictation's job, so discarding the dictation stops it. */
     @Volatile private var nanoRunning: Pair<Long, Future<*>>? = null
+    /** The last dictation discarded: its summary isn't started, or carried on to Gemma when Gemini Nano was stopped. */
+    @Volatile private var discarded = Long.MIN_VALUE
 
     /** The summary of [text], or null when no model could write it or [job] was discarded. */
     @Synchronized fun summarise(app: Context, text: String, job: Long): String? {
-        if (text.isBlank()) return null
+        if (text.isBlank() || discarded == job) return null
         if (!SpeechPreferences(app).summariseWithGemma || ModelStore.summary.verified(app) == null)
             nano(app, text, job)?.let { return it }
+        if (discarded == job) return null
         return gemma(app, text, job)
     }
 
@@ -75,6 +78,7 @@ internal object Summary {
         if (handle == 0L) handle = load(file.absolutePath, 6)
         if (handle == 0L) return null
         used = true
+        if (discarded == job) return null
         // Gemma 4's own turn format, with no system turn: <|think|> there would have it think out loud first.
         val prompt = "<|turn>user\nSummarise what I said below in a few short sentences, in my own voice, first person, " +
             "in the language I said it in. Keep every decision, name, date and number. Write only the summary.\n\n" +
@@ -105,6 +109,7 @@ internal object Summary {
 
     /** Stops the summary of [job], when the person discards the dictation. */
     fun discard(job: Long) {
+        discarded = job
         nanoRunning?.takeIf { it.first == job }?.second?.cancel(true)
         if (used) abort(job)
     }
