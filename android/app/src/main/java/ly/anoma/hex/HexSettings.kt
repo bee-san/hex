@@ -111,19 +111,19 @@ internal val HoldDelay.label get() = when (this) {
 /** One of this build's downloads: what it is for, and its download, progress or Delete download, as faster English
  * dictation's row has them. */
 @Composable
-private fun ModelRow(title: String, detail: String, store: ModelStore) {
+private fun ModelRow(title: String, detail: String, store: ModelStore, started: () -> Unit = {}) {
     val context = LocalContext.current
     val state = store.state.collectAsState().value
     val size = store.megabytes
     Entry(title, note = detail, value = "", noteLines = 2)
     when (state) {
         ModelStore.State.Available -> Entry(stringResource(R.string.fast_english_download, size), value = "",
-            action = { store.download(context) })
+            action = { started(); store.download(context) })
         ModelStore.State.WaitingForWifi -> Entry(stringResource(R.string.fast_english_waiting_wifi, size),
             value = stringResource(R.string.model_use_mobile_data), action = { store.useMobileData(context) }, titleLines = 2)
         is ModelStore.State.Loading -> Entry(stringResource(R.string.fast_english_loading, size, state.percent))
         is ModelStore.State.Retry -> Entry(stringResource(fastEnglishProblem(state.problem)),
-            value = stringResource(R.string.model_try_again), action = { store.download(context) })
+            value = stringResource(R.string.model_try_again), action = { started(); store.download(context) })
         ModelStore.State.Ready -> Entry(stringResource(R.string.fast_english_ready, size),
             value = stringResource(R.string.fast_english_delete), action = { store.delete(context) })
     }
@@ -227,10 +227,6 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
     val imports = remember(revision) { words.imports }
     var vocabularyDraft by remember(imports) { mutableStateOf(speech.vocabularyTerms.joinToString("\n")) }
     val signature = remember(revision) { speech.signature }
-    val fastEnglish = remember(revision) { speech.fastEnglish }
-    val pickModel = remember(revision) { speech.pickModel }
-    // Labs › Pick the English model for this phone chose faster English dictation, and nobody turned it off since.
-    val chosenForPhone = remember(revision) { pickModel && !speech.fastEnglishOffByHand && ModelChoiceStore(context).state.decided }
     val learnFixes = remember(revision) { speech.learnFixes }
     val fixStore = remember(context) { DictationFixStore(context) }
     val learnedFixes = remember(revision, learnFixes) { if (learnFixes) fixStore.learned() else emptyList() }
@@ -238,7 +234,6 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
     // The lab off stops learning and applying, not the records already on the phone: Delete stays reachable.
     val storedFixes = remember(revision) { fixStore.hasRecords() }
     var forgetting by remember { mutableStateOf(false) }
-    val english = ModelStore.english.state.collectAsState().value
     var signatureDraft by remember { mutableStateOf(speech.signatureText) }
     val emojiSuggestions = remember(revision) { typing.emojiSuggestions }
     val emojiSearch = remember(revision) { typing.emojiSearch }
@@ -468,18 +463,19 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             val action = modelAction(model)
                             Entry(stringResource(R.string.model_title), modelStatus(model), action?.let { stringResource(it) } ?: "",
                                 if (action != null) download else null)
-                            // Not while Automatic chooses among several languages: those dictations all use today's model.
-                            // Chosen for this phone (Labs › Pick the English model for this phone), the line says what is
-                            // true now: waiting for Wi-Fi, downloading, stopped, or in use.
-                            val size = ModelStore.english.megabytes
-                            val line = if (!fastEnglish || listening) null else if (chosenForPhone) when (english) {
-                                ModelStore.State.Ready -> stringResource(R.string.fast_english_chosen)
-                                ModelStore.State.WaitingForWifi -> stringResource(R.string.fast_english_chosen_waiting, size)
-                                is ModelStore.State.Loading -> stringResource(R.string.fast_english_chosen_loading, size, english.percent)
-                                is ModelStore.State.Retry -> stringResource(R.string.fast_english_chosen_problem, stringResource(fastEnglishProblem(english.problem)))
-                                ModelStore.State.Available -> null
-                            } else if (english == ModelStore.State.Ready) stringResource(R.string.fast_english_in_use) else null
-                            if (line != null) { Rule(); Entry(line, action = { open(Page.Labs) }, titleLines = 3) }
+                        }
+                        // Hex Personal's downloads, each fetched only from its own row: Cohere writes English and
+                        // Japanese, the tagger is Clean up what I say's, and Compact this summarises.
+                        // Faster English dictation's switch is gone from Labs: an earlier Off there no longer holds Cohere back.
+                        LaunchedEffect(Unit) { if (!speech.fastEnglish) { speech.fastEnglish = true; speech.fastEnglishOffByHand = false } }
+                        Card {
+                            ModelRow(stringResource(R.string.model_cohere), stringResource(R.string.model_cohere_detail), ModelStore.english) {
+                                speech.fastEnglish = true; speech.fastEnglishOffByHand = false
+                            }
+                            Rule()
+                            ModelRow(stringResource(R.string.model_cleanup), stringResource(R.string.model_cleanup_detail), ModelStore.cleanup)
+                            Rule()
+                            CompactThis(speech)
                         }
                     }
                     Page.Keyboard -> {
@@ -547,60 +543,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Label(stringResource(R.string.labs_dictation), muted = true, size = 14,
                                 mod = Modifier.padding(start = 16.dp))
-                            // This build's other models, each downloaded only from its own row.
                             Card {
-                                ModelRow(stringResource(R.string.model_japanese), stringResource(R.string.model_japanese_detail), ModelStore.japanese)
-                                Rule()
-                                ModelRow(stringResource(R.string.model_cleanup), stringResource(R.string.model_cleanup_detail), ModelStore.cleanup)
-                                Rule()
-                                CompactThis(speech)
-                            }
-                            Card {
-                                val size = ModelStore.english.megabytes
-                                                // Its line says what the download is and what stays as it was, and is never cut off, however
-                                // large the font.
-                                Toggle(stringResource(R.string.fast_english), stringResource(R.string.fast_english_detail, size),
-                                    fastEnglish, noteLines = Int.MAX_VALUE) {
-                                    speech.fastEnglish = it
-                                    // Off is the person's choice: Labs › Pick the English model for this phone never turns it
-                                    // on again.
-                                    speech.fastEnglishOffByHand = ModelChoice.offByHandWhenFasterEnglishTurned(it, speech.fastEnglishOffByHand)
-                                    // Off stops a download under way and drops its partial file; a finished one stays
-                                    // until Delete download.
-                                    if (!it && english != ModelStore.State.Ready) ModelStore.english.delete(context)
-                                }
-                                if (fastEnglish) {
-                                    Rule()
-                                    // The download starts on this tap, with its size on the row, or by itself when Labs › Pick the
-                                    // English model for this phone chose it. Like the first model's, it waits for Wi-Fi on a
-                                    // network that charges for data, unless the person taps Use mobile data.
-                                    when (english) {
-                                        ModelStore.State.Available -> Entry(stringResource(R.string.fast_english_download, size), value = "",
-                                            action = { ModelStore.english.download(context) })
-                                        ModelStore.State.WaitingForWifi -> Entry(stringResource(R.string.fast_english_waiting_wifi, size),
-                                            value = stringResource(R.string.model_use_mobile_data), action = { ModelStore.english.useMobileData(context) }, titleLines = 2)
-                                        is ModelStore.State.Loading -> Entry(stringResource(R.string.fast_english_loading, size, english.percent))
-                                        is ModelStore.State.Retry -> Entry(stringResource(fastEnglishProblem(english.problem)),
-                                            value = stringResource(R.string.model_try_again), action = { ModelStore.english.download(context) })
-                                        ModelStore.State.Ready -> Entry(stringResource(R.string.fast_english_ready, size),
-                                            value = stringResource(R.string.fast_english_delete),
-                                            action = {
-                                                ModelStore.english.delete(context); speech.fastEnglish = false
-                                                speech.fastEnglishOffByHand = ModelChoice.offByHandWhenFasterEnglishTurned(false, speech.fastEnglishOffByHand)
-                                            })
-                                    }
-                                }
-                                Rule()
-                                // Labs › Pick the English model for this phone: off, nothing is measured or kept, and turning it
-                                // off deletes its numbers. A setting or download it already made stays, as an ordinary one.
-                                // On is a new request: an earlier by-hand off of faster English dictation no longer holds it.
-                                Toggle(stringResource(R.string.pick_model), stringResource(R.string.pick_model_detail, size),
-                                    pickModel, noteLines = Int.MAX_VALUE) {
-                                    speech.fastEnglishOffByHand = ModelChoice.offByHandWhenLabTurned(it, speech.fastEnglishOffByHand)
-                                    speech.pickModel = it
-                                    if (!it) ModelChoiceStore(context).clear()
-                                }
-                                Rule()
                                 // Labs › Automatic listens for the language: off, Automatic dictates in one language, as before.
                                 Toggle(stringResource(R.string.listen_for_language), stringResource(R.string.listen_for_language_detail),
                                     listenForLanguage, noteLines = Int.MAX_VALUE) { speech.listenForLanguage = it }

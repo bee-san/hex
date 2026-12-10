@@ -137,10 +137,10 @@ jobs:
           {
             echo "Hex Personal $VERSION, build ${{ github.run_number }}, from ${GITHUB_SHA::12}."
             echo
-            echo "For a Snapdragon 8 Gen 3 phone (Armv8.6-A). English dictation: Cohere Transcribe 2.0 Nano. Japanese:"
-            echo "Mozc typing on the 日本語 layout and whisper-ja-760M dictation. Clean up what I say, and \"compact this\""
-            echo "for a summary by Gemini Nano where Android has it, or Gemma 4 E2B. Each model downloads from its button"
-            echo "in Labs › Dictation."
+            echo "For a Snapdragon 8 Gen 3 phone (Armv8.6-A). English and Japanese dictation: Cohere Transcribe 2.0 Nano."
+            echo "Japanese typing: Mozc on the 日本語 layout; flick along the space bar to switch English and Japanese."
+            echo "Clean up what I say, and \"compact this\" for a summary by Gemini Nano where Android has it, or Gemma 4 E2B."
+            echo "Each model downloads from its button on the Dictation page."
             echo
             if [ "$SIGNED_WITH" = once ]; then
               echo "Signed with a key made for this build only: a later release won't install over it without"
