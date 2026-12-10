@@ -211,6 +211,22 @@ class InsertionTest {
         assertEquals(2, space.move(580f, 50f, 340))
         assertEquals(false, space.up())
     }
+    // A quick sideways flick switches English and Japanese; a slow slide, a drifting tap or a hold doesn't.
+    @Test fun aQuickFlickAlongTheSpaceBarSwitchesLanguageAndASlideDoesNot() {
+        fun space() = SpaceGesture(start = 45f, step = 33f, stillSlop = 21f, flick = 105f)
+        val flick = space(); flick.down(500f, 50f, 0); flick.move(560f, 52f, 60); flick.move(640f, 55f, 120)
+        assertEquals(true, flick.flicked(140))
+        val left = space(); left.down(500f, 50f, 0); left.move(380f, 50f, 200)
+        assertEquals(true, left.flicked(230))
+        val slow = space(); slow.down(500f, 50f, 0); slow.move(640f, 50f, 400)
+        assertEquals(false, slow.flicked(420))
+        val drift = space(); drift.down(500f, 50f, 0); drift.move(540f, 50f, 80)
+        assertEquals(false, drift.flicked(100))
+        val up = space(); up.down(500f, 50f, 0); up.move(610f, -20f, 100)
+        assertEquals(false, up.flicked(110))
+        val held = space(); held.down(500f, 50f, 0); held.hold(); held.move(640f, 50f, 100)
+        assertEquals(false, held.flicked(120))
+    }
     // Labs › Keyboard › Hold space to move the cursor: a hold is a trackpad from where the finger is, and types no space.
     @Test fun aHeldSpaceBarMovesTheCursorFromWhereItWasHeldAndTypesNothing() {
         val space = SpaceGesture(start = 45f, step = 33f, stillSlop = 21f)

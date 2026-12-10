@@ -142,7 +142,8 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
     private var deleting = false
     private var repeated = false
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
-    private val spaceGesture = SpaceGesture(KeyboardMetrics.CURSOR_START * density, KeyboardMetrics.CURSOR_STEP * density, slop.toFloat())
+    private val spaceGesture = SpaceGesture(KeyboardMetrics.CURSOR_START * density, KeyboardMetrics.CURSOR_STEP * density, slop.toFloat(),
+        KeyboardMetrics.LANGUAGE_FLICK * density)
     private var cursorSlide: CursorSlide? = null
     private var spacePoint: KeyPoint? = null
     // The page the keys show; a change of shift alone relabels them in place, so a held shift key
@@ -248,8 +249,15 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
         fun finishSpace(v: View) {
             removeCallbacks(holdSpace)
             val pressed = v.isPressed
-            val slid = cursorSlide != null || spaceGesture.held
             v.isPressed = false
+            // A flick switches English and Japanese: no space, and a cursor it nudged goes back where it was.
+            if (pressed && !searching && spaceGesture.flicked(android.os.SystemClock.uptimeMillis())) {
+                cursorSlide?.moveTo(0); cursorSlide = null
+                tap(context, ime.feedback.haptics, Tap.Press, ime.feedback.vibrationPercent)
+                host.flipLanguage()
+                return
+            }
+            val slid = cursorSlide != null || spaceGesture.held
             val typed = pressed && (searching || spaceGesture.up())
             if (typed) v.performClick()
             if (typed && !slid) spaceKey.typedOnLift()
