@@ -219,6 +219,8 @@ android {
         create("personal") {
             initWith(getByName("release"))
             applicationIdSuffix = ".personal"
+            // ggml's Armv8.6 kernels (dot product, int8 matrix multiply, fp16), for the Snapdragon 8 Gen 3 this is for.
+            externalNativeBuild.cmake.arguments += "-DHEX_ARM_ARCH=armv8.2-a+dotprod+i8mm+fp16"
             versionNameSuffix = "-personal"
             // Unsigned without the key: the android-personal workflow builds with no secrets and signs in its release job.
             signingConfig = signingConfigs.getByName("personal").takeIf { personalKey.getProperty("storeFile") != null }
