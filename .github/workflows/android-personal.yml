@@ -47,9 +47,21 @@ jobs:
           rustup target add aarch64-linux-android
           cargo install cargo-ndk --locked --version 4.1.2
 
+      # Maven Central rate-limits GitHub's shared runners (429 Too Many Requests): a build that fails only to download
+      # dependencies waits and tries again, keeping what it fetched. Any other failure fails at once.
       - name: Build
         working-directory: android
-        run: ./gradlew --no-daemon assemblePersonal -PhexPersonalBuild=${{ github.run_number }}
+        run: |
+          for attempt in 1 2 3; do
+            if ./gradlew --no-daemon assemblePersonal -PhexPersonalBuild=${{ github.run_number }} 2>&1 | tee build.log; then
+              exit 0
+            fi
+            if [ "$attempt" = 3 ] || ! grep -q "Could not resolve\|Could not GET\|Could not download" build.log; then
+              exit 1
+            fi
+            echo "::warning::Dependencies didn't download (attempt $attempt); trying again in $((attempt * 90)) s"
+            sleep $((attempt * 90))
+          done
 
       - id: version
         run: echo "version=$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' android/app/build.gradle.kts | head -1)" >> "$GITHUB_OUTPUT"
