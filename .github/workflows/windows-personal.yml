@@ -1,0 +1,105 @@
+# Builds this fork's desktop Hex for Windows and publishes its installers as a GitHub release, so the fork's changes
+# (Clean up what I say's tidy step, among others) can be installed on a PC.
+#
+# It is the Test builds workflow's Windows build (build-desktop.yml with test-build, then windows-installers.yml), so
+# the executables are unsigned and never update themselves: Hex Personal stays on this fork's builds instead of
+# updating to anomalyco's. The installer keeps Hex's AppId, so it installs over Hex and keeps its settings, History and
+# models. Windows asks once at SmartScreen (More info, Run anyway), as unsigned builds do.
+name: Hex Personal for Windows
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [dev]
+    paths-ignore:
+      - "android/**"
+      - "ios/**"
+      - "macos/**"
+      - "site/**"
+      - "docs/**"
+      - "design/**"
+      - "**.md"
+      - ".github/workflows/android-personal.yml"
+      - ".github/workflows/mozc-android.yml"
+      - ".github/workflows/whisper-ja-model.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-personal
+  cancel-in-progress: false
+
+jobs:
+  resolve:
+    runs-on: ubuntu-24.04
+    outputs:
+      sha: ${{ steps.resolve.outputs.sha }}
+      short: ${{ steps.resolve.outputs.short }}
+      version: ${{ steps.resolve.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - id: resolve
+        run: |
+          {
+            echo "sha=$(git rev-parse HEAD)"
+            echo "short=$(git rev-parse --short=7 HEAD)"
+            echo "version=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "hex") | .version')"
+          } >> "$GITHUB_OUTPUT"
+
+  desktop:
+    needs: resolve
+    uses: ./.github/workflows/build-desktop.yml
+    with:
+      sha: ${{ needs.resolve.outputs.sha }}
+      version: ${{ needs.resolve.outputs.version }}
+      test-build: true
+      artifact-prefix: hex-personal-${{ needs.resolve.outputs.short }}
+      retention-days: 3
+
+  installers:
+    needs: [resolve, desktop]
+    uses: ./.github/workflows/windows-installers.yml
+    with:
+      sha: ${{ needs.resolve.outputs.sha }}
+      version: ${{ needs.resolve.outputs.version }}
+      pattern: hex-personal-${{ needs.resolve.outputs.short }}-windows-*
+      digests: hex-personal-${{ needs.resolve.outputs.short }}-windows-x86_64=${{ needs.desktop.outputs.windows-x64-digest }} hex-personal-${{ needs.resolve.outputs.short }}-windows-aarch64=${{ needs.desktop.outputs.windows-arm64-digest }}
+      artifact-name: hex-personal-${{ needs.resolve.outputs.short }}-windows-installers
+      retention-days: 3
+
+  release:
+    needs: [resolve, installers]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: hex-personal-${{ needs.resolve.outputs.short }}-windows-installers
+          path: installers
+
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.resolve.outputs.version }}
+          SHA: ${{ needs.resolve.outputs.sha }}
+        run: |
+          tag="hex-personal-windows-$VERSION-r${{ github.run_number }}"
+          mkdir dist
+          find installers -name 'hex-setup-*.exe' -exec cp {} dist/ \;
+          test -n "$(ls dist)"
+          (cd dist && sha256sum hex-setup-*.exe > SHA256SUMS)
+          {
+            echo "Hex Personal for Windows $VERSION, build ${{ github.run_number }}, from ${SHA::12}."
+            echo
+            echo "Most PCs want hex-setup-$VERSION-windows-x64.exe (arm64 is for Windows on Arm)."
+            echo "Quit Hex from the tray first. It installs over Hex and keeps your settings, History and models."
+            echo "Windows SmartScreen asks once, as the build is unsigned: More info, then Run anyway."
+            echo "This build never updates itself, so it stays on this fork's builds."
+          } > notes.md
+          gh release create "$tag" dist/* --repo "$GITHUB_REPOSITORY" --target "$SHA" \
+            --title "Hex Personal for Windows $VERSION (build ${{ github.run_number }})" --notes-file notes.md
