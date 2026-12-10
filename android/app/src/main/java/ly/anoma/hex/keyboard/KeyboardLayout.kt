@@ -141,6 +141,8 @@ internal object KeyboardMetrics {
      * (Gboard: about 45 px and 33 px on a 2.625 density Pixel 8). */
     const val CURSOR_START = 17f
     const val CURSOR_STEP = 12.6f
+    /** How far a quick flick along the space bar travels to switch English and Japanese, in dp. */
+    const val LANGUAGE_FLICK = 40f
     /** A slide left from delete selects a word after this much travel, one more each step; a press
      * that went further than the cancel distance deletes nothing on its own (Gboard: about 140 px,
      * 95 px, and under 107 px on the Pixel 8). Held still, delete repeats every 50 ms after 400 ms. */

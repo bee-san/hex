@@ -103,6 +103,11 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard, val 
         strip.choosing = true; strip.menuOpened(); menu.home(); strip.update()
     }
     fun openLanguageMenu() { openMenu(); menu.language() }
+    /** A flick along the space bar: English's keys and dictation, or Japanese's. */
+    fun flipLanguage() {
+        ime.flipLanguage()
+        keys.refreshSpace(); ime.engine.configureTyping(); strip.update()
+    }
     /** The strip's Clipboard tool: the menu's Clipboard page, which going back closes. */
     fun openClipboard() { openMenu(); if (menu.visibility == VISIBLE) menu.clipboardPage(direct = true) }
     fun openAccents(accents: List<String>, from: View) {

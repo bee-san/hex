@@ -53,6 +53,7 @@ import ly.anoma.hex.speech.SpeechPhase
 import ly.anoma.hex.speech.SpeechOptions
 import ly.anoma.hex.speech.SpeechModel
 import ly.anoma.hex.speech.SpeechPreferences
+import ly.anoma.hex.speech.DictationLanguage
 import ly.anoma.hex.speech.Spoken
 import ly.anoma.hex.speech.keepAwake
 import ly.anoma.hex.speech.swipeUnreadableIn
@@ -126,6 +127,13 @@ class HexKeyboard : InputMethodService() {
     internal val feedback by lazy { TypingPreferences(this) }
     /** The layout the keys draw: the pinned one, unless it is العربية's while Labs › Keyboard › Arabic layout is off
      * (it stays pinned, so turning the lab back on restores it), else the dictation language's own, else English's. */
+    /** A flick along the space bar: Japanese from any other language, English from Japanese. Both the keys and dictation
+     * switch, and the keys follow dictation again rather than a layout pinned in Keyboard settings. */
+    internal fun flipLanguage() {
+        engine.settleJapanese()
+        val next = if (layoutLanguage == Spoken.Japanese) DictationLanguage.English else DictationLanguage.Japanese
+        feedback.layout = null; preferences.language = next; nextEnglish = null
+    }
     internal val layoutLanguage get() = feedback.layout?.takeIf { !it.labs || feedback.arabicLayout }
         ?: preferences.spoken.layout ?: Spoken.English
     /** The keys' typing model, or none when the layout is only English's stand-in for a dictation language
