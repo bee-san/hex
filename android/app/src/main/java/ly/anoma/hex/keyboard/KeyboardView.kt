@@ -45,7 +45,7 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard, val 
             }
             insets
         }
-        setBackgroundColor(context.getColor(R.color.keyboard))
+        setBackgroundColor(paints.background)
         addView(strip, LayoutParams(LayoutParams.MATCH_PARENT, strip.stripHeight))
         addView(keys, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         if (compact) keys.visibility = GONE

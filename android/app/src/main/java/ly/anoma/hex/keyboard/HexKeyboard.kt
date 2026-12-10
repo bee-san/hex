@@ -299,7 +299,7 @@ class HexKeyboard : InputMethodService() {
     private fun matchNavigationBar() {
         val w = window?.window ?: return
         @Suppress("DEPRECATION") // Still the colour Android draws under the IME's back and switcher buttons.
-        w.navigationBarColor = getColor(R.color.keyboard)
+        w.navigationBarColor = keyboardBackground(this, feedback.drawnKeyColor)
         val light = WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
         w.insetsController?.setSystemBarsAppearance(if (resources.getBoolean(R.bool.light_bars)) light else 0, light)
     }

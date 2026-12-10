@@ -1,6 +1,7 @@
 package ly.anoma.hex.keyboard
 
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Color
 import android.view.inputmethod.EditorInfo
 import ly.anoma.hex.R
@@ -32,7 +33,13 @@ internal enum class KeyColor(val key: String, val label: Int, val keys: KeyColor
         actionPressedFill = 0x9A3412)),
     Burgundy("burgundy", R.string.key_color_burgundy, KeyColorSet(keyFill = 0x6F303C, keyPressedFill = 0x8B4955,
         functionHeldFill = 0x9B5763, bubbleFill = 0x7C3B47, accentSelectFill = 0x9B5763, actionFill = 0xBC4059,
-        actionPressedFill = 0x9E354A));
+        actionPressedFill = 0x9E354A)),
+    /** Hatsune Miku's teal keys with black labels, the special keys a paler teal, her pink on Send, Go, Search and
+     * Done, and the keyboard behind them tinted teal too: pale in light mode, deep in dark mode, so the strip's
+     * words keep the system's ink. */
+    Miku("miku", R.string.key_color_miku, KeyColorSet(darkLabels = true, keyFill = 0x39C5BB, keyPressedFill = 0x2A9F96,
+        functionHeldFill = 0x137A7F, bubbleFill = 0x5FD3CA, accentSelectFill = 0xA6E8E3, actionFill = 0xE12885,
+        actionPressedFill = 0xB81F6B, modifierFill = 0x86DCD5, lightBackground = 0xD6F1EE, darkBackground = 0x0F2B2D));
 
     companion object {
         fun of(key: String?) = entries.firstOrNull { it.key == key } ?: Automatic
@@ -43,7 +50,11 @@ internal enum class KeyColor(val key: String, val label: Int, val keys: KeyColor
  * as there. Android has one pressed state for every key, so the iPhone's held steps are not used, except the special
  * key's held step as the pop-up's rim. */
 internal class KeyColorSet(val darkLabels: Boolean = false, keyFill: Int, keyPressedFill: Int, functionHeldFill: Int,
-                           bubbleFill: Int, accentSelectFill: Int, actionFill: Int, actionPressedFill: Int) {
+                           bubbleFill: Int, accentSelectFill: Int, actionFill: Int, actionPressedFill: Int,
+                           /** The special keys' own fill, where a theme sets one; else they are [keyFill]. */
+                           modifierFill: Int? = null,
+                           /** The keyboard's background in light and dark mode, where a theme sets them. */
+                           lightBackground: Int? = null, darkBackground: Int? = null) {
     val keyFill = opaque(keyFill)
     val keyPressedFill = opaque(keyPressedFill)
     val functionHeldFill = opaque(functionHeldFill)
@@ -51,6 +62,9 @@ internal class KeyColorSet(val darkLabels: Boolean = false, keyFill: Int, keyPre
     val accentSelectFill = opaque(accentSelectFill)
     val actionFill = opaque(actionFill)
     val actionPressedFill = opaque(actionPressedFill)
+    val modifierFill = modifierFill?.let(::opaque)
+    val lightBackground = lightBackground?.let(::opaque)
+    val darkBackground = darkBackground?.let(::opaque)
     /** A label or icon on a key, its pop-up or a held key's options. */
     val ink = if (darkLabels) Color.BLACK else Color.WHITE
     /** Row 1's digits, the space bar's language and a phone key's letters: white at 0.7 on tinted keys keeps 5:1 or
@@ -64,7 +78,9 @@ internal class KeyPaints(context: Context, val color: KeyColor) {
     private val set = color.keys
     val key = set?.keyFill ?: context.getColor(R.color.key)
     /** Shift, delete, ?123, enter and the other special keys: one colour with the letters under a theme, as on iPhone. */
-    val modifier = set?.keyFill ?: context.getColor(R.color.modifier)
+    val modifier = set?.modifierFill ?: set?.keyFill ?: context.getColor(R.color.modifier)
+    /** The keyboard behind the keys: the theme's own in this light or dark mode, else the system's. */
+    val background = keyboardBackground(context, color)
     val pressed = set?.keyPressedFill ?: context.getColor(R.color.pressed)
     val ink = set?.ink ?: context.getColor(R.color.ink)
     val quiet = set?.quiet ?: context.getColor(R.color.quiet)
@@ -82,4 +98,11 @@ internal class KeyPaints(context: Context, val color: KeyColor) {
         fun isAction(editorAction: Int) = editorAction == EditorInfo.IME_ACTION_SEND || editorAction == EditorInfo.IME_ACTION_GO ||
             editorAction == EditorInfo.IME_ACTION_SEARCH || editorAction == EditorInfo.IME_ACTION_DONE
     }
+}
+
+/** The keyboard's background under [color]: its theme's tint for the current light or dark mode, else the system's. */
+internal fun keyboardBackground(context: Context, color: KeyColor): Int {
+    val night = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+    val set = color.keys
+    return (if (night) set?.darkBackground else set?.lightBackground) ?: context.getColor(R.color.keyboard)
 }

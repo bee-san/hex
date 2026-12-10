@@ -302,6 +302,7 @@
     <string name="key_color_forest">Orman yeşili</string>
     <string name="key_color_ember">Kor</string>
     <string name="key_color_burgundy">Bordo</string>
+    <string name="key_color_miku">Miku</string>
     <string name="test_keyboard_on_home">Ana sayfada klavyeyi test et</string>
     <string name="test_keyboard_on_home_detail">Klavyeyi test etme alanını Klavye sayfası yerine Ana sayfaya koyar</string>
     <!-- Hex kelime dosyaları ve Özel kelime listesinin Kelime değiştirmeleri (docs/specs/hex-words.md). -->
