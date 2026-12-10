@@ -55,6 +55,6 @@ pub extern "system" fn Java_ly_anoma_hex_speech_Cleanup_clean<'a>(
         _ => TranscriptionModelId::Whisper,
     };
     let style = if casual != 0 { DictationStyle::Casual } else { DictationStyle::Polished };
-    let cleaned = std::panic::catch_unwind(|| cleanup::clean(&heard, model, style, &terms).0).unwrap_or(heard);
+    let cleaned = crate::cleaned(&heard, model, style, &terms);
     env.new_string(cleaned).map(|s| s.into_raw()).unwrap_or(std::ptr::null_mut())
 }
