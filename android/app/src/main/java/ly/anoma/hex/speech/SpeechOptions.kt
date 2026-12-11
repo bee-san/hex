@@ -139,7 +139,9 @@ internal data class SpeechOptions(val style: Style, val spoken: DictationLanguag
                                    val replacements: List<WordReplacement> = emptyList(),
                                    /** Labs › Automatic listens for the language's candidates, [spoken] first: empty unless
                                     * Automatic is chosen with the lab on. One candidate decodes as the lab off does. */
-                                   val candidates: List<DictationLanguage> = emptyList()) {
+                                   val candidates: List<DictationLanguage> = emptyList(),
+                                   /** Labs › Output › Texting shorthand: English Casual dictations get [Shorthand]. */
+                                   val shorthand: Boolean = false) {
     /** The languages the standard model may write in, [spoken] first. */
     val languages get() = candidates.ifEmpty { listOf(spoken) }
     /** These options once the decode chose [heard] among [candidates]: the text is formatted and inserted in it, and it
@@ -278,10 +280,14 @@ internal class SpeechPreferences(private val context: Context) {
     var soundSet: SoundSet
         get() = SoundSet.matching(prefs.getString("soundSet", null))
         set(value) { prefs.edit().putString("soundSet", value.name).apply() }
-    // Labs › Output › Style for each app, off by default (AppStyles): the chosen style stays as it is.
+    // Labs › Output › Style for each app, on by default (AppStyles); off, the chosen style stays as it is.
     var appStyles: Boolean
-        get() = prefs.getBoolean("appStyles", false)
+        get() = prefs.getBoolean("appStyles", true)
         set(value) { prefs.edit().putBoolean("appStyles", value).apply() }
+    // Labs › Output › Texting shorthand, on by default (Shorthand); off, Casual stays spelled out.
+    var textingShorthand: Boolean
+        get() = prefs.getBoolean("textingShorthand", true)
+        set(value) { prefs.edit().putBoolean("textingShorthand", value).apply() }
     /** A dictation's options. [app] is the package of the field the keyboard types into, for Labs › Output › Style for
      * each app; null everywhere else, which keeps the chosen style. */
     fun options(nextEnglish: Boolean?, app: String? = null): SpeechOptions {
@@ -295,6 +301,6 @@ internal class SpeechPreferences(private val context: Context) {
         return SpeechOptions(AppStyles.styleFor(style, app, appStyles), spoken, clean, translated, lowercase, endWithPeriod,
             formatLists, spokenPunctuation,
             vocabulary, fastEnglish, learned, learnFixes, recognitionHints(terms, learned, learnFixes, translated),
-            if (customVocabulary) wordReplacements else emptyList(), candidates)
+            if (customVocabulary) wordReplacements else emptyList(), candidates, textingShorthand)
     }
 }

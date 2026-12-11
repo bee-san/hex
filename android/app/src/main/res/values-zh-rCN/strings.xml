@@ -178,6 +178,8 @@
     <string name="signature_too_long">请使用不超过 200 个字符</string>
     <string name="app_styles">按应用选择风格</string>
     <string name="app_styles_detail">用 Hex 键盘听写时，WhatsApp 等聊天应用使用“随意”，LinkedIn 和 Gmail 等工作应用使用“精修”。“笔记”和“逐字”保持你的选择。</string>
+    <string name="texting_shorthand">聊天缩写</string>
+    <string name="texting_shorthand_detail">在“随意”风格中，英文听写会按聊天习惯书写：“by the way”写作“btw”，“to be honest”写作“tbh”，“I don’t know”写作“idk”。</string>
     <string name="letter_symbols">字母键上的符号</string>
     <string name="letter_symbols_detail">长按字母输入符号，例如长按 m 输入 ?</string>
     <string name="number_row">数字行</string>
