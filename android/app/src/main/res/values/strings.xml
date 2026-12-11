@@ -231,6 +231,12 @@
     <string name="signature_one_line">Use one line</string>
     <string name="signature_too_long">Use 200 characters or fewer</string>
     <string name="signature_same_line">Put it on the same line</string>
+    <string name="app_styles">Style for each app</string>
+    <string name="app_styles_detail">Casual in chat apps like WhatsApp, Polished in work apps like LinkedIn and Gmail, when you dictate with the Hex keyboard. Notes and Verbatim stay as chosen.</string>
+    <string name="texting_shorthand">Texting shorthand</string>
+    <string name="texting_shorthand_detail">In Casual, English dictation is written the way you text: “by the way” becomes “btw”, “to be honest” “tbh”, “I don’t know” “idk”.</string>
+    <string name="british_spelling">British spelling</string>
+    <string name="british_spelling_detail">English dictation uses British spellings: colour, realise, centre, travelled, mum.</string>
     <string name="letter_symbols">Symbols on letter keys</string>
     <string name="letter_symbols_detail">Hold a letter to type a symbol, like m for ?</string>
     <string name="number_row">Number row</string>

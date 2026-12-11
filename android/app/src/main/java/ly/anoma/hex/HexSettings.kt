@@ -248,6 +248,9 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
     var vocabularyDraft by remember(imports) { mutableStateOf(speech.vocabularyTerms.joinToString("\n")) }
     val signature = remember(revision) { speech.signature }
     val signatureSameLine = remember(revision) { speech.signatureSameLine }
+    val appStyles = remember(revision) { speech.appStyles }
+    val textingShorthand = remember(revision) { speech.textingShorthand }
+    val britishSpelling = remember(revision) { speech.britishSpelling }
     val learnFixes = remember(revision) { speech.learnFixes }
     val fixStore = remember(context) { DictationFixStore(context) }
     val learnedFixes = remember(revision, learnFixes) { if (learnFixes) fixStore.learned() else emptyList() }
@@ -655,6 +658,18 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                     Toggle(stringResource(R.string.signature_same_line), null,
                                         signatureSameLine) { speech.signatureSameLine = it }
                                 }
+                                Rule()
+                                // Labs › Output › Style for each app: off, every dictation is written in the chosen style.
+                                Toggle(stringResource(R.string.app_styles), stringResource(R.string.app_styles_detail),
+                                    appStyles, noteLines = Int.MAX_VALUE) { speech.appStyles = it }
+                                Rule()
+                                // Labs › Output › Texting shorthand: off, Casual spells every phrase out.
+                                Toggle(stringResource(R.string.texting_shorthand), stringResource(R.string.texting_shorthand_detail),
+                                    textingShorthand, noteLines = Int.MAX_VALUE) { speech.textingShorthand = it }
+                                Rule()
+                                // Labs › Output › British spelling: off, English keeps the speech model's spelling.
+                                Toggle(stringResource(R.string.british_spelling), stringResource(R.string.british_spelling_detail),
+                                    britishSpelling, noteLines = Int.MAX_VALUE) { speech.britishSpelling = it }
                             }
                             Label(stringResource(R.string.labs_keyboard), muted = true, size = 14,
                                 mod = Modifier.padding(start = 16.dp))
