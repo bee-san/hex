@@ -280,13 +280,13 @@ internal class SpeechPreferences(private val context: Context) {
     var soundSet: SoundSet
         get() = SoundSet.matching(prefs.getString("soundSet", null))
         set(value) { prefs.edit().putString("soundSet", value.name).apply() }
-    // Labs › Output › Style for each app, off by default (AppStyles): the chosen style stays as it is.
+    // Labs › Output › Style for each app, on by default (AppStyles); off, the chosen style stays as it is.
     var appStyles: Boolean
-        get() = prefs.getBoolean("appStyles", false)
+        get() = prefs.getBoolean("appStyles", true)
         set(value) { prefs.edit().putBoolean("appStyles", value).apply() }
-    // Labs › Output › Texting shorthand, off by default (Shorthand): Casual stays spelled out.
+    // Labs › Output › Texting shorthand, on by default (Shorthand); off, Casual stays spelled out.
     var textingShorthand: Boolean
-        get() = prefs.getBoolean("textingShorthand", false)
+        get() = prefs.getBoolean("textingShorthand", true)
         set(value) { prefs.edit().putBoolean("textingShorthand", value).apply() }
     /** A dictation's options. [app] is the package of the field the keyboard types into, for Labs › Output › Style for
      * each app; null everywhere else, which keeps the chosen style. */
