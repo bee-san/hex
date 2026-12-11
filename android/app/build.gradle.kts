@@ -96,7 +96,7 @@ val buildCleanupLibrary by tasks.registering(Exec::class) {
     inputs.dir(crate.resolve("src"))
     inputs.files(crate.resolve("Cargo.toml"), crate.resolve("Cargo.lock"), crate.resolve("build.rs"))
     inputs.dir(rootProject.file("../src/dictation/cleanup"))
-    inputs.files(rootProject.file("../src/dictation/short_terms.rs"), rootProject.file("../src/dictation/screen_vocabulary.rs"))
+    inputs.files(rootProject.file("../src/dictation/short_terms.rs"), rootProject.file("../src/dictation/english_casing.rs"), rootProject.file("../src/dictation/screen_vocabulary.rs"))
     outputs.dir(cleanupLibs)
     workingDir = crate
     doFirst { environment("ANDROID_NDK_HOME", android.ndkDirectory.absolutePath) }
