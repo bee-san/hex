@@ -140,6 +140,8 @@ internal data class SpeechOptions(val style: Style, val spoken: DictationLanguag
                                    /** Labs › Automatic listens for the language's candidates, [spoken] first: empty unless
                                     * Automatic is chosen with the lab on. One candidate decodes as the lab off does. */
                                    val candidates: List<DictationLanguage> = emptyList(),
+                                   /** Labs › Output › Texting shorthand: English Casual dictations get [Shorthand]. */
+                                   val shorthand: Boolean = false,
                                    /** Labs › Output › British spelling: English dictations get [BritishSpelling]. */
                                    val britishSpelling: Boolean = false) {
     /** The languages the standard model may write in, [spoken] first. */
@@ -280,13 +282,17 @@ internal class SpeechPreferences(private val context: Context) {
     var soundSet: SoundSet
         get() = SoundSet.matching(prefs.getString("soundSet", null))
         set(value) { prefs.edit().putString("soundSet", value.name).apply() }
-    // Labs › Output › Style for each app, off by default (AppStyles): the chosen style stays as it is.
+    // Labs › Output › Style for each app, on by default (AppStyles); off, the chosen style stays as it is.
     var appStyles: Boolean
-        get() = prefs.getBoolean("appStyles", false)
+        get() = prefs.getBoolean("appStyles", true)
         set(value) { prefs.edit().putBoolean("appStyles", value).apply() }
-    // Labs › Output › British spelling, off by default (BritishSpelling): English keeps the model's spelling.
+    // Labs › Output › Texting shorthand, on by default (Shorthand); off, Casual stays spelled out.
+    var textingShorthand: Boolean
+        get() = prefs.getBoolean("textingShorthand", true)
+        set(value) { prefs.edit().putBoolean("textingShorthand", value).apply() }
+    // Labs › Output › British spelling, on by default (BritishSpelling); off, English keeps the model's spelling.
     var britishSpelling: Boolean
-        get() = prefs.getBoolean("britishSpelling", false)
+        get() = prefs.getBoolean("britishSpelling", true)
         set(value) { prefs.edit().putBoolean("britishSpelling", value).apply() }
     /** A dictation's options. [app] is the package of the field the keyboard types into, for Labs › Output › Style for
      * each app; null everywhere else, which keeps the chosen style. */
@@ -301,6 +307,7 @@ internal class SpeechPreferences(private val context: Context) {
         return SpeechOptions(AppStyles.styleFor(style, app, appStyles), spoken, clean, translated, lowercase, endWithPeriod,
             formatLists, spokenPunctuation,
             vocabulary, fastEnglish, learned, learnFixes, recognitionHints(terms, learned, learnFixes, translated),
-            if (customVocabulary) wordReplacements else emptyList(), candidates, britishSpelling)
+            if (customVocabulary) wordReplacements else emptyList(), candidates, textingShorthand,
+            britishSpelling)
     }
 }

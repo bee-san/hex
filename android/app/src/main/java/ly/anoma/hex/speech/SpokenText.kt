@@ -20,10 +20,13 @@ internal object SpokenText {
         val spoken = SpokenCleanup.counts(SpokenCleanup.symbols(spelled.trim(), language), language)
         val cleaned = if (options.clean) SpokenCleanup.clean(spoken, language) else spoken
         val formatted = style(cleaned, options.style, language, options.endWithPeriod, options.formatLists, options.spokenPunctuation)
+        // Labs › Output › Texting shorthand: after Casual's lowercasing, so "By the way" at a sentence start is "btw" too.
+        val texted = if (options.shorthand && options.style == Style.Casual && code(language) == "en")
+            Shorthand.apply(formatted) else formatted
         // Labs › Output › British spelling: every style but Verbatim, which keeps the model's words. Custom vocabulary
-        // terms keep their spelling.
+        // terms keep their spelling. Shorthand's words and these never overlap.
         val styled = if (options.britishSpelling && code(language) == "en")
-            BritishSpelling.apply(formatted, options.vocabulary) else formatted
+            BritishSpelling.apply(texted, options.vocabulary) else texted
         // French spacing goes last, since every style takes the spaces before marks out; Verbatim keeps the model's.
         return FrenchSpacing.apply(finished(styled, options), language)
     }
