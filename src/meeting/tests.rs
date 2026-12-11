@@ -183,8 +183,10 @@ fn capture_failures_are_persisted_instead_of_looking_interrupted() {
         notes_export_sha256: None,
         notes_export_removed: false,
         audio_removed_at_ms: None,
+        transcript_language: None,
         imported: false,
         speakers: Default::default(),
+        diarizer_version: None,
         warnings: Vec::new(),
     };
     write_manifest(&directory, &manifest).unwrap();
@@ -244,8 +246,10 @@ fn mid_meeting_capture_loss_proceeds_to_transcription_when_audio_was_recorded() 
         notes_export_sha256: None,
         notes_export_removed: false,
         audio_removed_at_ms: None,
+        transcript_language: None,
         imported: false,
         speakers: Default::default(),
+        diarizer_version: None,
         warnings: Vec::new(),
     };
     let (sender, receiver) = mpsc::sync_channel(4);
@@ -1140,8 +1144,10 @@ fn retention_manifest(
         notes_export_sha256: None,
         notes_export_removed: false,
         audio_removed_at_ms: None,
+        transcript_language: None,
         imported: false,
         speakers: Default::default(),
+        diarizer_version: None,
         warnings: Vec::new(),
     }
 }

@@ -9,13 +9,14 @@ import java.util.Locale
 internal enum class Style { Polished, Casual, Notes, Verbatim }
 /** A keyboard layout's language: its keys, accents and typing model. Dictation languages are
  * [DictationLanguage]; a language can be dictated without a layout of its own, and a layout can have keys
- * without a typing model of its own yet ([hasModel] false): Русский's ЙЦУКЕН and Magyar's QWERTZ type their
- * letters as tapped. العربية is Labs › Keyboard › Arabic layout ([labs], off): its keys type as tapped too,
+ * without a typing model of its own yet ([hasModel] false): Русский's ЙЦУКЕН, Magyar's QWERTZ, Svenska's
+ * QWERTY and Türkçe's Q type their letters as tapped. العربية is Labs › Keyboard › Arabic layout ([labs], off): its keys type as tapped too,
  * as iPhone Hex's Arabic does. */
 internal enum class Spoken(val code: String, val label: String, val hasModel: Boolean = true, val labs: Boolean = false) {
     English("en", "English"), Spanish("es", "Español"), German("de", "Deutsch"), Norwegian("no", "Norsk"),
     French("fr", "Français"), Italian("it", "Italiano"), Portuguese("pt", "Português"),
     Russian("ru", "Русский", hasModel = false), Hungarian("hu", "Magyar", hasModel = false),
+    Swedish("sv", "Svenska", hasModel = false), Turkish("tr", "Türkçe", hasModel = false),
     // Romaji on the English keys, turned into kana and kanji by Mozc.
     Japanese("ja", "日本語", hasModel = false),
     // Apple's Arabic keyboard's rows and holds, as iPhone Hex draws them (iOS KeyboardLanguage.swift, #2433):
@@ -46,8 +47,10 @@ internal enum class DictationLanguage(val code: String, val label: String, val l
     // model is Brazil's, with Portugal's spellings among its real words (benchmark/typing/README.md).
     Portuguese("pt", "Português", Spoken.Portuguese),
     // Polish has no layout of its own yet: its letters are held on the English keys. Russian has its ЙЦУКЕН
-    // keys and Hungarian its QWERTZ, but neither has a typing model yet, so their letters type as tapped.
+    // keys, Hungarian its QWERTZ, Swedish its QWERTY and Turkish its Q, but none of them has a typing model yet, so
+    // their letters type as tapped.
     Polish("pl", "Polski", null), Russian("ru", "Русский", Spoken.Russian), Hungarian("hu", "Magyar", Spoken.Hungarian),
+    Swedish("sv", "Svenska", Spoken.Swedish), Turkish("tr", "Türkçe", Spoken.Turkish),
     // Written by the faster model (ModelStore.english, Cohere) once it is downloaded, else by the Japanese model
     // (ModelStore.japanese) if that is, else by Whisper small (modelFor).
     Japanese("ja", "日本語", Spoken.Japanese);
@@ -65,7 +68,7 @@ internal enum class DictationLanguage(val code: String, val label: String, val l
         /** Labs › Automatic listens for the language: the languages Automatic chooses among, at most three. Its own
          * language ([keyboard], [automatic]'s) comes first and is kept unless the speech is clearly another; then the
          * phone's other languages Hex dictates, in the phone's order; then the last one picked by hand ([picked]). Bokmål
-         * and Nynorsk are one ([matching]); Danish and Swedish, which Hex doesn't dictate, never count. */
+         * and Nynorsk are one ([matching]); Danish, which Hex doesn't dictate, never counts. */
         fun candidates(keyboard: DictationLanguage, system: List<String>, picked: DictationLanguage?): List<DictationLanguage> =
             (listOf(keyboard) + system.mapNotNull(::matching) + listOfNotNull(picked)).distinct().take(3)
         /** Labs › Keyboard › Recent languages first: how many hand-picked languages lead the Hex menu's Language page. */
@@ -271,6 +274,10 @@ internal class SpeechPreferences(private val context: Context) {
         get() = prefs.getString("signatureText", Signature.DEFAULT_TEXT)
             ?.takeIf { Signature.textProblem(it) == null }?.trim() ?: Signature.DEFAULT_TEXT
         set(value) { prefs.edit().putString("signatureText", value).apply() }
+    // Labs › Signature: off, the signature takes a line of its own; on, it ends the message's line.
+    var signatureSameLine: Boolean
+        get() = prefs.getBoolean("signatureSameLine", false)
+        set(value) { prefs.edit().putBoolean("signatureSameLine", value).apply() }
     // Labs › Dictation sounds, off by default (DictationSounds); the set is kept while the lab is off.
     var dictationSounds: Boolean
         get() = prefs.getBoolean("dictationSounds", false)

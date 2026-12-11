@@ -10,6 +10,7 @@ impl MeetingsPane {
         let turn = |mine, seconds: u64, text: &str| Turn {
             mine,
             name: None,
+            voice: None,
             start_ms: seconds * 1_000,
             text: text.into(),
             pause_before_ms: None,
@@ -75,6 +76,8 @@ impl MeetingsPane {
                 tags: Vec::new(),
                 summary: None,
                 notes_running: false,
+                again: None,
+                has_previous: false,
                 reveal: crate::meeting::RevealTarget::Folder(preview_folder(id)),
                 folder: preview_folder(id),
                 error: None,

@@ -164,6 +164,9 @@ pub(super) fn detail(ui: &Ui, p: Paint, meeting: &Meeting, layer: &mut Vec<El>) 
     for (key, title, error) in errors.into_iter().flatten() {
         body = body.child(error_panel(p, key, title, error, Tone::Danger));
     }
+    if let Some(again) = super::again::panel(ui, p, meeting, layer) {
+        body = body.child(again);
+    }
     if !active && meeting.microphone_warning == Some(crate::meeting::TrackWarning::DigitalSilence) {
         body = body.child(error_panel(
             p,
@@ -403,7 +406,14 @@ pub(super) fn overflow(ui: &Ui, p: Paint, meeting: &Meeting, layer: &mut Vec<El>
         }
         items += 1;
     }
-    if !active && !meeting.notes_running {
+    menu = super::again::menu_items(ui, meeting, menu, &mut items);
+    if !active
+        && !meeting.notes_running
+        && !matches!(
+            meeting.again,
+            Some(crate::meeting::retranscribe::Progress::Running { .. })
+        )
+    {
         if items > 0 {
             menu = menu.separator();
         }
@@ -549,17 +559,20 @@ impl Turn {
         } else {
             Tracks::Call
         };
-        Label::of(source, self.name.as_ref(), tracks)
+        Label::of_speaker(source, self.name.as_ref(), self.voice.as_ref(), tracks)
     }
 
     /// The label in the interface's language. A person's name is shown as
-    /// the call showed it.
-    pub(in crate::rune_ui) fn speaker(&self, imported: bool) -> &str {
+    /// the call showed it; an unnamed voice cluster translates `Speaker {}`.
+    pub(in crate::rune_ui) fn speaker(&self, imported: bool) -> std::borrow::Cow<'_, str> {
         match self.label(imported) {
-            Label::You => tr("You"),
-            Label::Them => tr("Them"),
-            Label::Speaker => tr("Speaker"),
-            Label::Named(name) => name.as_str(),
+            Label::You => std::borrow::Cow::Borrowed(tr("You")),
+            Label::Them => std::borrow::Cow::Borrowed(tr("Them")),
+            Label::Speaker => std::borrow::Cow::Borrowed(tr("Speaker")),
+            Label::Named(name) => std::borrow::Cow::Borrowed(name.as_str()),
+            Label::Voice(voice) => {
+                std::borrow::Cow::Owned(tr_fill("Speaker {}", &voice.number().to_string()))
+            }
         }
     }
 }
@@ -585,7 +598,7 @@ pub(super) fn turn_line(p: Paint, index: usize, turn: &Turn, imported: bool) -> 
                     .key("speaker")
                     .gap(8.0)
                     .child(
-                        text(turn.speaker(imported))
+                        text(turn.speaker(imported).into_owned())
                             .key("name")
                             .font(p.k.ty.small_medium)
                             .color(p.muted()),
@@ -625,6 +638,7 @@ mod tests {
             .map(|i| Turn {
                 mine: i % 2 == 0,
                 name: None,
+                voice: None,
                 start_ms: i as u64 * 2_000,
                 text: format!("Turn number {i} discussing rollout metrics."),
                 pause_before_ms: (i == 4).then_some(45_000),

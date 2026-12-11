@@ -63,6 +63,9 @@ struct DictationLabs {
     spoken_formatting: bool,
     spoken_symbols: bool,
     filler_words: bool,
+    /// Labs › Clean up Italian: hesitations leave Italian dictations and
+    /// accent and apostrophe slips are respelled.
+    italian_cleanup: bool,
     /// Clean up what I say: the on-device tagger removes disfluencies and
     /// formats spoken numbers, emails, and links in English dictations.
     clean_up_what_i_say: bool,
@@ -84,6 +87,7 @@ impl DictationLabs {
             spoken_formatting: crate::labs::spoken_formatting(),
             spoken_symbols: crate::labs::spoken_symbols(),
             filler_words: crate::labs::filler_words(),
+            italian_cleanup: crate::labs::italian_cleanup(),
             clean_up_what_i_say: crate::app_settings::clean_up_what_i_say(),
             dictation_style: crate::labs::dictation_style(),
             skip_short_rewrites: crate::labs::skip_short_rewrites(),
@@ -354,6 +358,9 @@ pub struct Profiles {
     contextual: Vec<ContextualProfile>,
     /// Global's corrections, run after speech preparation and before the mode's.
     global: ReplacementSet,
+    /// Every saved mode's profile, Global included, by name: what a shortcut
+    /// that picks its mode reads (Labs › Each shortcut picks a mode).
+    saved: Vec<Profile>,
 }
 
 impl Profiles {
@@ -364,6 +371,10 @@ impl Profiles {
         global.name = "Global".into();
         let replacements = std::mem::take(&mut global.replacements);
         let mut profiles = Self::new(global).global_replacements(replacements);
+        profiles.saved = std::iter::once(&settings.default_mode)
+            .chain(&settings.modes)
+            .map(Profile::from_mode)
+            .collect();
         for mode in &settings.modes {
             let profile = Profile::from_mode(mode);
             for application in &mode.applications {
@@ -386,6 +397,7 @@ impl Profiles {
             default,
             contextual: Vec::new(),
             global: ReplacementSet::default(),
+            saved: Vec::new(),
         }
     }
 
@@ -418,6 +430,12 @@ impl Profiles {
     }
 
     fn select<'a>(&'a self, context: &ContextSnapshot) -> &'a Profile {
+        // Labs › Each shortcut picks a mode: a capture a shortcut started with
+        // a mode uses it whatever app is in front, and a saved name that is no
+        // longer a mode falls back to matching.
+        if let Some(picked) = context.mode.as_deref().and_then(|name| self.picked(name)) {
+            return picked;
+        }
         let selected = self
             .contextual
             .iter()
@@ -430,6 +448,15 @@ impl Profiles {
                 })
             });
         selected.map_or(&self.default, |selected| &selected.profile)
+    }
+
+    /// The saved mode named `name`, whether or not it matches an app: every
+    /// mode has a profile, so a shortcut can pick one the app picker never
+    /// selects. Names compare without case.
+    fn picked(&self, name: &str) -> Option<&Profile> {
+        self.saved
+            .iter()
+            .find(|profile| profile.name.eq_ignore_ascii_case(name))
     }
 
     /// The selected mode's own vocabulary.
@@ -647,6 +674,7 @@ impl Profiles {
                 &crate::dictation::cleanup::Dictation {
                     model: context.transcription_model,
                     language,
+                    heard: context.heard_language.as_deref(),
                     style,
                     numbers_only,
                     cancelled,
@@ -1274,8 +1302,16 @@ fn prepare_transcript(
     };
     // Only English dictations drop fillers: "er" and "um" are ordinary words
     // in other languages, and "auto" says nothing about the language.
-    crate::dictation::filler_words::strip_if(transcript, language, labs.filler_words)
-        .unwrap_or_else(|| transcript.to_owned())
+    let unfilled =
+        crate::dictation::filler_words::strip_if(transcript, language, labs.filler_words)
+            .unwrap_or_else(|| transcript.to_owned());
+    crate::dictation::italian_cleanup::apply_if(
+        &unfilled,
+        language,
+        labs.italian_cleanup,
+        labs.dictation_style == Some(DictationStyle::Verbatim),
+    )
+    .unwrap_or(unfilled)
 }
 
 fn prompt(
@@ -1503,6 +1539,7 @@ mod tests {
     fn context(application: &str, url: Option<&str>) -> ContextSnapshot {
         ContextSnapshot {
             transcription_model: None,
+            heard_language: None,
             application: Some(application.into()),
             browser_url: url.map(|url| Url::parse(url).unwrap()),
             window_title: None,
@@ -1510,6 +1547,7 @@ mod tests {
             screen_terms: Vec::new(),
             caret_text: None,
             bundle_name: None,
+            mode: None,
         }
     }
 
@@ -2077,6 +2115,7 @@ mod tests {
             spoken_formatting: true,
             spoken_symbols: true,
             filler_words: true,
+            italian_cleanup: false,
             clean_up_what_i_say: false,
             dictation_style: None,
             skip_short_rewrites: false,
@@ -2101,6 +2140,44 @@ mod tests {
         assert_eq!(
             prepare_transcript(speech, "en", Source::Dictation, DictationLabs::default()),
             speech
+        );
+    }
+
+    #[test]
+    fn clean_up_italian_tidies_italian_dictations_only() {
+        let on = DictationLabs {
+            italian_cleanup: true,
+            ..DictationLabs::default()
+        };
+        let said = "Ehm, perchè non vieni? Mmm, un pò tardi.";
+        let tidied = "Perché non vieni? Un po' tardi.";
+        assert_eq!(
+            prepare_transcript(said, "it", Source::Dictation, on),
+            tidied
+        );
+        assert_eq!(
+            prepare_transcript(said, "it-IT", Source::Dictation, on),
+            tidied
+        );
+        for language in ["en", "es", "auto"] {
+            assert_eq!(
+                prepare_transcript(said, language, Source::Dictation, on),
+                said,
+                "{language}"
+            );
+        }
+        assert_eq!(prepare_transcript(said, "it", Source::TypedText, on), said);
+        assert_eq!(
+            prepare_transcript(said, "it", Source::Dictation, DictationLabs::default()),
+            said
+        );
+        let verbatim = DictationLabs {
+            dictation_style: Some(DictationStyle::Verbatim),
+            ..on
+        };
+        assert_eq!(
+            prepare_transcript(said, "it", Source::Dictation, verbatim),
+            said
         );
     }
 
@@ -2225,8 +2302,30 @@ mod tests {
         assert_eq!((off.text.as_str(), &off.observation), (as_heard, &None));
         for language in ["de", "zh", "es", "auto"] {
             let other = run(said, language, Source::Dictation, on);
-            assert_eq!((other.text.as_str(), &other.observation), (as_heard, &None));
+            assert_eq!(other.text, as_heard);
+            // Auto with no language reported says nothing about it, so
+            // History says why the words stayed as heard (#3767); a picked
+            // language is as asked.
+            let fallback = other.observation.as_ref().map(|seen| {
+                assert_eq!(seen.profile, "Clean up what I say");
+                assert!(crate::dictation::cleanup::skipped_on_detect_language(seen));
+                seen.fallback.as_deref().unwrap()
+            });
+            let detect = "the dictation language is Auto, and the speech model doesn't say which language it heard";
+            assert_eq!(
+                fallback,
+                (language == "auto").then_some(detect),
+                "{language}"
+            );
         }
+        let detect_off = run(said, "auto", Source::Dictation, DictationLabs::default());
+        assert_eq!(detect_off.observation, None);
+        let detect_verbatim = DictationLabs {
+            dictation_style: Some(DictationStyle::Verbatim),
+            ..on
+        };
+        let detect_verbatim = run(said, "auto", Source::Dictation, detect_verbatim);
+        assert_eq!(detect_verbatim.observation, None);
         let typed = run(said, "en", Source::TypedText, on);
         assert_eq!((typed.text.as_str(), &typed.observation), (as_heard, &None));
         let verbatim = DictationLabs {
@@ -2372,6 +2471,49 @@ mod tests {
         assert!(!profiles.select(&context("Notes", None)).neutral_voice);
         assert!(profiles.select(&context("Slack", None)).neutral_voice);
         assert!(!profiles.select(&context("Zed", None)).neutral_voice);
+    }
+
+    /// Labs › Each shortcut picks a mode: a capture that names a mode uses
+    /// it whatever app is in front, even one no app rule ever selects, and a
+    /// name that is not a mode falls back to matching.
+    #[test]
+    fn a_capture_naming_a_mode_uses_that_mode() {
+        use crate::app_settings::{DictationMode, DictationProcessingSettings};
+        let profiles = Profiles::from_settings(&DictationProcessingSettings {
+            modes: vec![
+                DictationMode {
+                    name: "Email".into(),
+                    applications: vec!["Mail".into()],
+                    neutral_voice: true,
+                    ..Default::default()
+                },
+                DictationMode {
+                    name: "Terminal".into(),
+                    prompt_rewrite: true,
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        });
+        let picked = |app: &str, mode: &str| ContextSnapshot {
+            mode: Some(mode.into()),
+            ..context(app, None)
+        };
+        // The app in front names no mode; the shortcut's pick does.
+        assert!(profiles.select(&picked("Zed", "Email")).neutral_voice);
+        assert!(profiles.select(&picked("Zed", "Terminal")).prompt_rewrite);
+        // The pick outranks the app's own mode.
+        assert!(profiles.select(&picked("Mail", "Terminal")).prompt_rewrite);
+        // A saved name that is no longer a mode matches as before.
+        assert!(!profiles.select(&picked("Zed", "Deleted")).neutral_voice);
+        assert!(profiles.select(&picked("Mail", "Deleted")).neutral_voice);
+        // No pick at all is unchanged.
+        assert!(!profiles.select(&context("Zed", None)).neutral_voice);
+        assert!(profiles.select(&context("Mail", None)).neutral_voice);
+        // A mode no app rule selects still answers, and with its own
+        // vocabulary.
+        let terminal = profiles.select(&picked("Zed", "TERMINAL"));
+        assert!(terminal.prompt_rewrite);
     }
 
     #[test]
@@ -3445,5 +3587,41 @@ mod tests {
             DictationLabs::default(),
         );
         assert_eq!(typed.text, said);
+    }
+
+    /// An Auto dictation the model heard as English runs Clean up what I
+    /// say; another language or no report leave it as heard.
+    #[test]
+    fn an_auto_dictation_heard_as_english_is_cleaned() {
+        let profiles = Profiles::new(Profile::new("Global", ""));
+        let cancelled = AtomicBool::new(false);
+        let said = "Um, so we go";
+        let run = |heard: Option<&str>| {
+            let context = ContextSnapshot {
+                heard_language: heard.map(str::to_owned),
+                ..context("Zed", None)
+            };
+            let labs = DictationLabs {
+                clean_up_what_i_say: true,
+                ..DictationLabs::default()
+            };
+            profiles
+                .process_cancellable_inner(
+                    said,
+                    "auto",
+                    &context,
+                    &cancelled,
+                    Source::Dictation,
+                    None,
+                    true,
+                    labs,
+                )
+                .text
+        };
+        crate::dictation::cleanup::stand_in_v2(Some(Ok(&["um", "so"])));
+        assert_eq!(run(Some("en")), "We go");
+        assert_eq!(run(Some("es")), said);
+        assert_eq!(run(None), said);
+        crate::dictation::cleanup::stand_in_v2(None);
     }
 }

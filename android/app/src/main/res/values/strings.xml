@@ -219,6 +219,7 @@
     <string name="signature_detail">Add a line to the end of each dictation, such as “Sent from Hex”</string>
     <string name="signature_one_line">Use one line</string>
     <string name="signature_too_long">Use 200 characters or fewer</string>
+    <string name="signature_same_line">Put it on the same line</string>
     <string name="letter_symbols">Symbols on letter keys</string>
     <string name="letter_symbols_detail">Hold a letter to type a symbol, like m for ?</string>
     <string name="number_row">Number row</string>
@@ -233,8 +234,15 @@
     <string name="smart_quotes_detail">Types ’ ‘ “ ” for \' and \"</string>
     <string name="swipe_delete_letters">Delete swiped words letter by letter</string>
     <string name="swipe_delete_letters_detail">Delete after a swipe removes one letter, not the word</string>
-    <string name="space_hold_cursor">Hold space to move the cursor</string>
-    <string name="space_hold_cursor_detail">Hold the space bar, then slide to move the cursor. Change language from the Hex menu</string>
+    <!-- Labs › Keyboard › Hold space: one choice for what a still hold of the space bar does. -->
+    <string name="hold_space">Hold space</string>
+    <string name="hold_space_detail">What holding the space bar still does, then slide to move the cursor as before</string>
+    <string name="hold_space_languages">Change language</string>
+    <string name="hold_space_languages_detail">The dictation language list opens as you hold, as before</string>
+    <string name="hold_space_cursor_choice">Move the cursor</string>
+    <string name="hold_space_cursor_detail_choice">The key is a trackpad while you hold it. Change language from the Hex menu</string>
+    <string name="hold_space_dictation">Dictate</string>
+    <string name="hold_space_dictation_detail">Hex listens while you hold the key and writes when you lift</string>
     <string name="hold_delay">Hold delay</string>
     <string name="hold_delay_detail">How long to hold a key before its accents and symbols, or the space bar’s hold, kick in</string>
     <string name="hold_delay_very_short">Very short</string>
@@ -244,6 +252,11 @@
     <string name="hold_delay_millis">%d ms</string>
     <string name="emoji_search">Emoji search</string>
     <string name="emoji_search_detail">Adds a search bar to the emoji panel: type an English word, like “laugh”, to find one</string>
+    <!-- Labs › Keyboard › Emoji favourites: a row of pinned emoji above the picker's grid. -->
+    <string name="emoji_favourites">Emoji favourites</string>
+    <string name="emoji_favourites_detail">A row above the emoji picker: the emoji you pin first, then the ones you use most. Hold an emoji in the row to pin it or unpin it</string>
+    <string name="emoji_favourites_hold_pin">%1$s, hold to pin</string>
+    <string name="emoji_favourites_hold_unpin">%1$s, favourite, hold to unpin</string>
     <string name="imported_words">SwiftKey words</string>
     <string name="imported_words_detail">Suggests the words SwiftKey learned from you, from its export. Stays on this phone.</string>
     <string name="imported_words_import">Import words…</string>

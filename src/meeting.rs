@@ -40,9 +40,8 @@ mod os;
 #[path = "meeting/windows.rs"]
 mod os;
 pub(crate) mod window_title;
-/// Linux's Trash and Windows' Recycle Bin, for capture retention and the
-/// Annotate list too: distros ship no `trash` command.
-#[cfg(any(target_os = "linux", target_os = "windows"))]
+/// Each OS's Trash, for capture retention, the Annotate list, and a deleted
+/// model too: Linux and Windows have no `trash` command to fall back on.
 pub(crate) use os::move_to_trash;
 #[cfg(target_os = "macos")]
 pub(crate) use os::{
@@ -75,6 +74,7 @@ pub mod radar;
 mod recording;
 mod recovery;
 mod retention;
+pub mod retranscribe;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 pub(crate) mod runtime;
 pub(crate) mod seen_calls;
@@ -110,7 +110,7 @@ pub use recording::recording;
 #[cfg(test)]
 pub use retention::audio_expired;
 pub use retention::{expire, expire_audio, list, retention_for};
-pub use speakers::{Label, Labels, SpeakerName, Speakers, Tracks};
+pub use speakers::{Label, Labels, SpeakerName, Speakers, Tracks, VoiceCluster};
 #[cfg(test)]
 pub use speakers::{NameSource, SpeakerId};
 pub use transcript::{TranscriptReader, final_progress};
@@ -314,14 +314,24 @@ pub struct MeetingManifest {
     /// Settings › Keep audio); the transcript, notes, and Markdown stay.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub audio_removed_at_ms: Option<u64>,
+    /// The language Transcribe meetings again last ran this transcript in;
+    /// `None` for the language dictation used when it was recorded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transcript_language: Option<String>,
     /// Imported from an audio file rather than recorded: one speaker track,
     /// labelled Speaker.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub imported: bool,
-    /// The remote speakers this meeting could name; a transcript line's
-    /// `speaker` is an id in this table. Empty unless something named one.
+    /// The remote speakers this meeting could name or separate by voice; a
+    /// transcript line's `speaker` is an id in this table. Empty unless
+    /// something named or clustered one.
     #[serde(default, skip_serializing_if = "Speakers::is_empty")]
     pub speakers: Speakers,
+    /// Version of the local audio-only voice diarizer that clustered this
+    /// meeting's remote speakers (Labs › Speaker diarization); omitted when
+    /// audio diarization did not run.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub diarizer_version: Option<u8>,
     /// Non-fatal warnings recorded during final transcription, such as
     /// skipped chunks that could not be decoded.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -535,8 +545,10 @@ pub fn record(
         notes_export_sha256: None,
         notes_export_removed: false,
         audio_removed_at_ms: None,
+        transcript_language: None,
         imported: false,
         speakers: Speakers::default(),
+        diarizer_version: None,
         warnings: Vec::new(),
     };
     set_title_source(&mut manifest, title_source);
@@ -611,6 +623,7 @@ pub fn record(
         }
 
         let started = Instant::now();
+        speakers::kick_diarization_model_if_enabled();
         // Labs › Speaker names: reads who the call app shows speaking, for
         // as long as the recording runs.
         #[cfg(any(target_os = "macos", target_os = "windows"))]
@@ -924,25 +937,44 @@ fn transcribe(
     // Transcription takes a while; the headings use a rename made meanwhile.
     keep_rename(directory, manifest);
     publish_transcript_files(directory, manifest, &transcript)?;
+    export_final_markdown(manifest, &transcript);
+    let _ = fs::remove_file(directory.join(FINAL_PENDING_FILE));
+    Ok(())
+}
 
-    match transcript::export_markdown(
+/// Writes the exported Markdown copy of a newly finished transcript to the
+/// meeting output folder, recording where it went or why it could not.
+fn export_final_markdown(manifest: &mut MeetingManifest, entries: &[TranscriptEntry]) {
+    export_final_markdown_to(
         &crate::app_settings::meeting_output_folder(),
         manifest,
-        &transcript,
+        entries,
+    );
+}
+
+/// [`export_final_markdown`] into `folder`.
+fn export_final_markdown_to(
+    folder: &Path,
+    manifest: &mut MeetingManifest,
+    entries: &[TranscriptEntry],
+) {
+    match transcript::export_markdown(
+        folder,
+        manifest,
+        entries,
         crate::app_settings::meeting_notes_file(),
     ) {
         Ok(path) => {
             tracing::info!(path = %path.display(), "published meeting transcript");
             manifest.export_sha256 = file_sha256(&path);
             manifest.export_path = Some(path);
+            manifest.export_error = None;
         }
         Err(error) => {
             tracing::warn!(error = %format!("{error:#}"), "could not publish meeting Markdown");
             manifest.export_error = Some(format!("{error:#}"));
         }
     }
-    let _ = fs::remove_file(directory.join(FINAL_PENDING_FILE));
-    Ok(())
 }
 
 /// Replaces `transcript.ndjson` and `transcript.md` atomically: both

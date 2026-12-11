@@ -71,6 +71,22 @@ pub fn meeting_tags() -> bool {
     feature_on(Feature::MeetingTags)
 }
 
+/// Labs › Transcribe meetings again: a finished meeting's saved audio runs
+/// through the final pass again in a chosen language, keeping the old
+/// transcript (every OS; read as each run or restore starts and where the
+/// meeting's menu offers it).
+pub fn meeting_retranscribe() -> bool {
+    feature_on(Feature::MeetingRetranscribe)
+}
+
+/// Labs › Speaker diarization: cluster remote voices on `system.wav` into
+/// ephemeral per-meeting `Speaker 1`, `Speaker 2`, … turns when no
+/// higher-priority call-app adapter already named them (every OS; read at
+/// meeting start, on live rolling naming passes, and at finalization).
+pub fn speaker_diarization() -> bool {
+    feature_on(Feature::SpeakerDiarization)
+}
+
 /// Labs › Meeting radar: mute call playback to your ears while Hex keeps
 /// recording and transcribing, and show a quiet alert card on the recording
 /// pill when remote speakers mention watched names or topics (macOS developer
@@ -245,6 +261,13 @@ pub fn tech_words() -> bool {
     feature_on(Feature::TechWords)
 }
 
+/// Labs › Clean up Italian: Italian dictations lose hesitations and get
+/// accent and apostrophe slips respelled (read as each dictation's
+/// processing starts).
+pub fn italian_cleanup() -> bool {
+    feature_on(Feature::ItalianCleanup)
+}
+
 /// Labs › Clean up with Apple Intelligence: one on-device pass over each
 /// macOS dictation (read as each dictation's processing starts, and for the
 /// HUD's processing stage).
@@ -396,6 +419,13 @@ pub fn hide_menu_bar_icon() -> bool {
     feature_on(Feature::HideMenuBarIcon)
 }
 
+/// A launch leaves the window closed even with the Dock icon shown; the
+/// menu bar icon opens it (macOS; read once, at launch).
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub fn start_in_menu_bar() -> bool {
+    feature_on(Feature::StartInMenuBar)
+}
+
 /// At either visible indicator position, the HUD grows out of the notch on
 /// a screen that has one (macOS; read each time the HUD is placed).
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
@@ -476,6 +506,31 @@ pub fn voice_isolation() -> bool {
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub fn keep_bluetooth_mic_warm() -> bool {
     feature_on(Feature::KeepBluetoothMicWarm)
+}
+
+/// Labs › Pick the microphone from the CLI: `hex dictation --mic` records
+/// one dictation from the microphone named (macOS; read by each control
+/// request that names one).
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub fn dictation_mic() -> bool {
+    feature_on(Feature::DictationMic)
+}
+
+/// Labs › Backup microphone: a saved microphone that opens but delivers only
+/// silence hands that dictation to [`backup_microphone_device`] (macOS; read
+/// as each dictation stream opens).
+pub fn backup_microphone() -> bool {
+    feature_on(Feature::BackupMicrophone)
+}
+
+/// The backup by name, or System default while `None` (read with
+/// [`backup_microphone`]).
+pub fn backup_microphone_device() -> Option<String> {
+    ensure_loaded();
+    BACKUP_MICROPHONE_DEVICE
+        .read()
+        .unwrap_or_else(|error| error.into_inner())
+        .clone()
 }
 
 /// Capture dictation audio directly from connected AirPods over Bluetooth
@@ -608,6 +663,32 @@ pub fn caps_lock_dictation() -> bool {
     feature_on(Feature::CapsLockDictation)
 }
 
+/// Each extra dictation shortcut dictates with the mode it names, in place
+/// of the mode matching the app in front (macOS; read as each capture starts
+/// and when the row's picker shows).
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub fn shortcut_picks_mode() -> bool {
+    feature_on(Feature::ShortcutPicksMode)
+}
+
+/// History's detail card compares the cleaned text with the original
+/// transcript and copies a mode's transformed version of an entry without
+/// touching what History stored (read as the card draws).
+pub fn history_actions() -> bool {
+    feature_on(Feature::HistoryActions)
+}
+
+/// The languages Labs › Only my languages limits a dictation's Auto to,
+/// as saved (empty: none chosen), or None while off (every OS; read as each
+/// dictation's whole-clip run starts).
+pub fn auto_languages() -> Option<Vec<String>> {
+    ensure_loaded();
+    AUTO_LANGUAGES
+        .read()
+        .unwrap_or_else(|error| error.into_inner())
+        .clone()
+}
+
 /// A half-second middle-button press starts or finishes a hands-free
 /// dictation, and Escape cancels any hands-free dictation (macOS; read by the
 /// event tap at each middle-button edge and by the listener on every pass).
@@ -675,6 +756,14 @@ pub fn signature_text() -> String {
         .read()
         .unwrap_or_else(|error| error.into_inner())
         .clone()
+}
+
+/// Whether the signature ends the dictation's line ("see you soon x") instead
+/// of taking a line of its own while [`signature`] is on (read as each output
+/// commits).
+pub fn signature_same_line() -> bool {
+    ensure_loaded();
+    SIGNATURE_SAME_LINE.load(Ordering::Acquire)
 }
 
 /// Labs › Clipboard phrase: a spoken phrase inside a normal dictation becomes
