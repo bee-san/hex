@@ -258,6 +258,8 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
     val emojiSuggestions = remember(revision) { typing.emojiSuggestions }
     val emojiSearch = remember(revision) { typing.emojiSearch }
     val emojiFavourites = remember(revision) { typing.emojiFavourites }
+    val shiftCyclesCase = remember(revision) { typing.shiftCyclesCase }
+    val fixEarlierWords = remember(revision) { typing.fixEarlierWords }
     val keyboardTools = remember(revision) { typing.keyboardTools }
     val toolsBetweenWords = remember(revision) { typing.toolsBetweenWords }
     val clipboardHistory = remember(revision) { typing.clipboardHistory }
@@ -692,6 +694,14 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                 Rule()
                                 Toggle(stringResource(R.string.swipe_delete_letters), stringResource(R.string.swipe_delete_letters_detail),
                                     swipeDeleteLetters) { typing.swipeDeleteLetters = it }
+                                Rule()
+                                // Labs › Keyboard › Shift changes a word's case: off, shift only capitalises the next letter.
+                                Toggle(stringResource(R.string.shift_cycles_case), stringResource(R.string.shift_cycles_case_detail),
+                                    shiftCyclesCase, noteLines = Int.MAX_VALUE) { typing.shiftCyclesCase = it }
+                                Rule()
+                                // Labs › Keyboard › Fix earlier words: off, the strip is empty in a finished word.
+                                Toggle(stringResource(R.string.fix_earlier_words), stringResource(R.string.fix_earlier_words_detail),
+                                    fixEarlierWords, noteLines = Int.MAX_VALUE) { typing.fixEarlierWords = it }
                                 Rule()
                                 DeleteWordsRows(typing, revision)
                                 Rule()

@@ -253,6 +253,10 @@
     <string name="emoji_search">Emoji search</string>
     <string name="emoji_search_detail">Adds a search bar to the emoji panel: type an English word, like “laugh”, to find one</string>
     <!-- Labs › Keyboard › Emoji favourites: a row of pinned emoji above the picker's grid. -->
+    <string name="shift_cycles_case">Shift changes a word\'s case</string>
+    <string name="shift_cycles_case_detail">Tap shift at a word to make it Title, then ALL CAPS, then lowercase again. Hold shift for a capital in the middle of a word</string>
+    <string name="fix_earlier_words">Fix earlier words</string>
+    <string name="fix_earlier_words_detail">Tap a word you\'ve typed, or delete back to it, and the strip offers what you first typed and the words it could be. Tap one to swap the whole word</string>
     <string name="emoji_favourites">Emoji favourites</string>
     <string name="emoji_favourites_detail">A row above the emoji picker: the emoji you pin first, then the ones you use most. Hold an emoji in the row to pin it or unpin it</string>
     <string name="emoji_favourites_hold_pin">%1$s, hold to pin</string>

@@ -93,6 +93,16 @@ internal class TypingPreferences(private val prefs: SharedPreferences) {
     var swipeDeleteLetters: Boolean
         get() = prefs.getBoolean(SWIPE_DELETE_LETTERS, false)
         set(value) { prefs.edit().putBoolean(SWIPE_DELETE_LETTERS, value).apply() }
+    /** Labs › Keyboard › Shift changes a word's case: shift tapped at a word cycles it lowercase, Title, ALL CAPS, as
+     * on SwiftKey. On by default in this build. */
+    var shiftCyclesCase: Boolean
+        get() = prefs.getBoolean(SHIFT_CYCLES_CASE, true)
+        set(value) { prefs.edit().putBoolean(SHIFT_CYCLES_CASE, value).apply() }
+    /** Labs › Keyboard › Fix earlier words: the cursor put back into a finished word, by tapping it or deleting back to
+     * it, and the strip offers what you typed and the words it could be. On by default in this build. */
+    var fixEarlierWords: Boolean
+        get() = prefs.getBoolean(FIX_EARLIER_WORDS, true)
+        set(value) { prefs.edit().putBoolean(FIX_EARLIER_WORDS, value).apply() }
     /** Labs › Keyboard › Delete words when held: a held Delete removes whole words, slowly at first and faster the
      * longer it is held ([ly.anoma.hex.keyboard.HeldDeleteWords]), as SwiftKey's does (#3007). Off by default. */
     var deleteWords: Boolean
@@ -326,6 +336,8 @@ internal class TypingPreferences(private val prefs: SharedPreferences) {
         const val TOOLS_BETWEEN_WORDS = "toolsBetweenWords"
         const val SMART_QUOTES = "smartQuotes"
         const val SWIPE_DELETE_LETTERS = "swipeDeleteLetters"
+        const val SHIFT_CYCLES_CASE = "shiftCyclesCase"
+        const val FIX_EARLIER_WORDS = "fixEarlierWords"
         const val DELETE_WORDS = "deleteWords"
         const val DELETE_WORDS_DELAY = "deleteWordsDelay"
         const val DELETE_WORDS_SPEEDUP = "deleteWordsSpeedup"
