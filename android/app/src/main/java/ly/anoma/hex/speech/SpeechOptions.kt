@@ -278,7 +278,13 @@ internal class SpeechPreferences(private val context: Context) {
     var soundSet: SoundSet
         get() = SoundSet.matching(prefs.getString("soundSet", null))
         set(value) { prefs.edit().putString("soundSet", value.name).apply() }
-    fun options(nextEnglish: Boolean?): SpeechOptions {
+    // Labs › Output › Style for each app, off by default (AppStyles): the chosen style stays as it is.
+    var appStyles: Boolean
+        get() = prefs.getBoolean("appStyles", false)
+        set(value) { prefs.edit().putBoolean("appStyles", value).apply() }
+    /** A dictation's options. [app] is the package of the field the keyboard types into, for Labs › Output › Style for
+     * each app; null everywhere else, which keeps the chosen style. */
+    fun options(nextEnglish: Boolean?, app: String? = null): SpeechOptions {
         val translated = translation && translatable && (nextEnglish ?: true)
         // A translated dictation is English the model wrote: nothing learned applies to it, and it hints nothing.
         val learned = if (learnFixes && !translated) fixes.active() else emptyList()
@@ -286,7 +292,8 @@ internal class SpeechPreferences(private val context: Context) {
         // Formatting forces the spellings in vocabulary. Learned words join it only when they carry a capital,
         // as iOS's spellings do; their other words are recognition hints alone.
         val vocabulary = forcedSpellings(terms, learned, learnFixes, translated)
-        return SpeechOptions(style, spoken, clean, translated, lowercase, endWithPeriod, formatLists, spokenPunctuation,
+        return SpeechOptions(AppStyles.styleFor(style, app, appStyles), spoken, clean, translated, lowercase, endWithPeriod,
+            formatLists, spokenPunctuation,
             vocabulary, fastEnglish, learned, learnFixes, recognitionHints(terms, learned, learnFixes, translated),
             if (customVocabulary) wordReplacements else emptyList(), candidates)
     }

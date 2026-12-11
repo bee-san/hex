@@ -620,7 +620,7 @@ class HexKeyboard : InputMethodService() {
             return false
         }
         engine.clearForDictation()
-        capture.start(preferences.options(nextEnglish), field.current)
+        capture.start(preferences.options(nextEnglish, currentInputEditorInfo?.packageName), field.current)
         nextEnglish = null
         return true
     }
@@ -650,7 +650,7 @@ class HexKeyboard : InputMethodService() {
         }
         if (blocked != null) { voice.status(SpeechPhase.Idle, blocked); return }
         engine.clearForDictation()
-        capture.start(preferences.options(nextEnglish), field.current)
+        capture.start(preferences.options(nextEnglish, currentInputEditorInfo?.packageName), field.current)
         nextEnglish = null
     }
     /** The bar's ✓: finish the dictation, or start one again after a blocked or failed start. */

@@ -231,6 +231,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
     val imports = remember(revision) { words.imports }
     var vocabularyDraft by remember(imports) { mutableStateOf(speech.vocabularyTerms.joinToString("\n")) }
     val signature = remember(revision) { speech.signature }
+    val appStyles = remember(revision) { speech.appStyles }
     val learnFixes = remember(revision) { speech.learnFixes }
     val fixStore = remember(context) { DictationFixStore(context) }
     val learnedFixes = remember(revision, learnFixes) { if (learnFixes) fixStore.learned() else emptyList() }
@@ -631,6 +632,10 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                         }), size = 13, muted = true)
                                     }
                                 }
+                                Rule()
+                                // Labs › Output › Style for each app: off, every dictation is written in the chosen style.
+                                Toggle(stringResource(R.string.app_styles), stringResource(R.string.app_styles_detail),
+                                    appStyles, noteLines = Int.MAX_VALUE) { speech.appStyles = it }
                             }
                             Label(stringResource(R.string.labs_keyboard), muted = true, size = 14,
                                 mod = Modifier.padding(start = 16.dp))
