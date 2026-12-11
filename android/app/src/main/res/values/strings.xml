@@ -151,6 +151,17 @@
     <string name="settings_privacy_feedback">Feedback leaves the phone only when you tap Send in Send feedback: then your message, the pictures you keep, your email if you add one and details about Hex and this phone go to Anomaly’s feedback inbox (Bellhop). Your dictations, recordings, vocabulary and corrections are never included.</string>
     <string name="settings_privacy_updates"></string>
     <string name="settings_privacy_policy">Privacy policy</string>
+    <string name="backup">Backup</string>
+    <string name="backup_export">Export a backup</string>
+    <string name="backup_export_detail">Every setting and everything Hex learned, in one file you keep: your words, learned fixes, how you type and Japanese conversions. Speech models and the clipboard history aren’t in it.</string>
+    <string name="backup_import">Import a backup</string>
+    <string name="backup_import_detail">Pick a backup from this phone or another, then confirm to use it.</string>
+    <string name="backup_replace">Replace with this backup</string>
+    <string name="backup_replace_detail">This phone’s settings and what Hex learned are replaced by the backup’s, then Hex restarts.</string>
+    <string name="backup_exported">Backup saved.</string>
+    <string name="backup_export_failed">Couldn’t save the backup.</string>
+    <string name="backup_not_a_backup">That file isn’t a Hex backup.</string>
+    <string name="backup_import_failed">Couldn’t import the backup.</string>
     <string name="settings_licences">Open-source licences</string>
     <string name="settings_labs">Labs</string>
     <string name="labs_dictation">Dictation</string>

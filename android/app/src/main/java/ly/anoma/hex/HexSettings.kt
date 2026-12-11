@@ -41,6 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import ly.anoma.hex.backup.BackupRows
 import ly.anoma.hex.diagnostics.DiagnosticsPage
 import ly.anoma.hex.feedback.Feedback
 import ly.anoma.hex.feedback.FeedbackForm
@@ -553,6 +554,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                         stringResource(R.string.settings_privacy_updates).takeIf { it.isNotEmpty() }?.let {
                             Label(it, muted = true, size = 14, lines = Int.MAX_VALUE)
                         }
+                        BackupRows()
                         Card {
                             Entry(stringResource(R.string.settings_privacy_policy), action = { open(Page.Policy) })
                             Rule(); Entry(stringResource(R.string.settings_licences), action = { open(Page.Licences) })
