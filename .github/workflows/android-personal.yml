@@ -15,6 +15,7 @@ on:
       - "android/**"
       - "src/dictation/cleanup/**"
       - "src/dictation/short_terms.rs"
+      - "src/dictation/english_casing.rs"
       - "src/dictation/screen_vocabulary.rs"
       - ".github/workflows/android-personal.yml"
 

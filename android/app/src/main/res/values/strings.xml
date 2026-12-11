@@ -151,6 +151,17 @@
     <string name="settings_privacy_feedback">Feedback leaves the phone only when you tap Send in Send feedback: then your message, the pictures you keep, your email if you add one and details about Hex and this phone go to Anomaly’s feedback inbox (Bellhop). Your dictations, recordings, vocabulary and corrections are never included.</string>
     <string name="settings_privacy_updates"></string>
     <string name="settings_privacy_policy">Privacy policy</string>
+    <string name="backup">Backup</string>
+    <string name="backup_export">Export a backup</string>
+    <string name="backup_export_detail">Every setting and everything Hex learned, in one file you keep: your words, learned fixes, how you type and Japanese conversions. Speech models and the clipboard history aren’t in it.</string>
+    <string name="backup_import">Import a backup</string>
+    <string name="backup_import_detail">Pick a backup from this phone or another, then confirm to use it.</string>
+    <string name="backup_replace">Replace with this backup</string>
+    <string name="backup_replace_detail">This phone’s settings and what Hex learned are replaced by the backup’s, then Hex restarts.</string>
+    <string name="backup_exported">Backup saved.</string>
+    <string name="backup_export_failed">Couldn’t save the backup.</string>
+    <string name="backup_not_a_backup">That file isn’t a Hex backup.</string>
+    <string name="backup_import_failed">Couldn’t import the backup.</string>
     <string name="settings_licences">Open-source licences</string>
     <string name="settings_labs">Labs</string>
     <string name="labs_dictation">Dictation</string>
@@ -219,6 +230,7 @@
     <string name="signature_detail">Add a line to the end of each dictation, such as “Sent from Hex”</string>
     <string name="signature_one_line">Use one line</string>
     <string name="signature_too_long">Use 200 characters or fewer</string>
+    <string name="signature_same_line">Put it on the same line</string>
     <string name="app_styles">Style for each app</string>
     <string name="app_styles_detail">Casual in chat apps like WhatsApp, Polished in work apps like LinkedIn and Gmail, when you dictate with the Hex keyboard. Notes and Verbatim stay as chosen.</string>
     <string name="texting_shorthand">Texting shorthand</string>
@@ -239,8 +251,15 @@
     <string name="smart_quotes_detail">Types ’ ‘ “ ” for \' and \"</string>
     <string name="swipe_delete_letters">Delete swiped words letter by letter</string>
     <string name="swipe_delete_letters_detail">Delete after a swipe removes one letter, not the word</string>
-    <string name="space_hold_cursor">Hold space to move the cursor</string>
-    <string name="space_hold_cursor_detail">Hold the space bar, then slide to move the cursor. Change language from the Hex menu</string>
+    <!-- Labs › Keyboard › Hold space: one choice for what a still hold of the space bar does. -->
+    <string name="hold_space">Hold space</string>
+    <string name="hold_space_detail">What holding the space bar still does, then slide to move the cursor as before</string>
+    <string name="hold_space_languages">Change language</string>
+    <string name="hold_space_languages_detail">The dictation language list opens as you hold, as before</string>
+    <string name="hold_space_cursor_choice">Move the cursor</string>
+    <string name="hold_space_cursor_detail_choice">The key is a trackpad while you hold it. Change language from the Hex menu</string>
+    <string name="hold_space_dictation">Dictate</string>
+    <string name="hold_space_dictation_detail">Hex listens while you hold the key and writes when you lift</string>
     <string name="hold_delay">Hold delay</string>
     <string name="hold_delay_detail">How long to hold a key before its accents and symbols, or the space bar’s hold, kick in</string>
     <string name="hold_delay_very_short">Very short</string>
@@ -250,6 +269,15 @@
     <string name="hold_delay_millis">%d ms</string>
     <string name="emoji_search">Emoji search</string>
     <string name="emoji_search_detail">Adds a search bar to the emoji panel: type an English word, like “laugh”, to find one</string>
+    <!-- Labs › Keyboard › Emoji favourites: a row of pinned emoji above the picker's grid. -->
+    <string name="shift_cycles_case">Shift changes a word\'s case</string>
+    <string name="shift_cycles_case_detail">Tap shift at a word to make it Title, then ALL CAPS, then lowercase again. Hold shift for a capital in the middle of a word</string>
+    <string name="fix_earlier_words">Fix earlier words</string>
+    <string name="fix_earlier_words_detail">Tap a word you\'ve typed, or delete back to it, and the strip offers what you first typed and the words it could be. Tap one to swap the whole word</string>
+    <string name="emoji_favourites">Emoji favourites</string>
+    <string name="emoji_favourites_detail">A row above the emoji picker: the emoji you pin first, then the ones you use most. Hold an emoji in the row to pin it or unpin it</string>
+    <string name="emoji_favourites_hold_pin">%1$s, hold to pin</string>
+    <string name="emoji_favourites_hold_unpin">%1$s, favourite, hold to unpin</string>
     <string name="imported_words">SwiftKey words</string>
     <string name="imported_words_detail">Suggests the words SwiftKey learned from you, from its export. Stays on this phone.</string>
     <string name="imported_words_import">Import words…</string>

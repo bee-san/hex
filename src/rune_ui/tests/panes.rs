@@ -136,51 +136,107 @@ fn settings_rows_follow_each_os() {
     assert!(!out.state.settings.clean_up_what_i_say);
 }
 
-/// The cleanup tagger reads only English, and a multilingual model left on
-/// Detect skips it: the row says it is paused instead of reading on over
-/// words it leaves as heard. Another language keeps the section's own
-/// "English only".
+/// The cleanup tagger reads only English. When it can't run, its switch
+/// shows off and disabled (the saved value stays) and, while that value is
+/// on, a note under the card says why. Auto runs it on a model that reports
+/// the language it heard.
 #[test]
-fn clean_up_says_it_is_paused_while_the_language_is_detect() {
+fn clean_up_says_why_it_cannot_run_and_disables_its_switch() {
+    use crate::transcription::models::TranscriptionModelId;
     let mut rt = runtime("output", true, TALL_SIZE);
     let description = "Removes ums and repeats, and writes numbers, emails, and links as text";
-    assert!(
-        texts_under(&rt, "clean-up-output")
-            .iter()
-            .any(|text| text == description)
-    );
-
-    rt.state.settings.transcription.language = "auto".into();
-    refresh(&mut rt);
+    let note = |rt: &Runtime<Ui>| {
+        rt.elements()
+            .into_iter()
+            .find(|e| e.path.contains("clean-up-blocked") && e.text.is_some())
+            .and_then(|e| e.text)
+    };
     let copy = texts_under(&rt, "clean-up-output");
+    assert!(copy.iter().any(|text| text == description), "{copy:?}");
     assert!(
-        copy.iter()
-            .any(|text| text == "Paused: dictation language is Detect"),
-        "{copy:?}"
+        !copy.iter().any(|text| text == "English only"),
+        "the section has no English-only label: {copy:?}"
     );
-    assert!(!copy.iter().any(|text| text == description), "{copy:?}");
+    assert!(
+        !rt.elements()
+            .into_iter()
+            .any(|e| e.path.contains("clean-up-output") && e.path.ends_with("/hint"))
+    );
+    assert_eq!(note(&rt), None);
 
+    // Blocked: the row keeps its description, the note says why, and
+    // pressing the disabled row keeps the saved value.
+    let blocked = |rt: &mut Runtime<Ui>, reason: &str| {
+        refresh(rt);
+        assert_eq!(note(rt).as_deref(), Some(reason));
+        let copy = texts_under(rt, "clean-up-output");
+        assert!(copy.iter().any(|text| text == description), "{copy:?}");
+        assert!(rt.state.settings.clean_up_what_i_say);
+        tap(rt, "clean-up-what-i-say");
+        assert!(rt.state.settings.clean_up_what_i_say, "{reason}");
+        let switch = crate::rune_ui::accessibility_tests::node(rt, "clean-up-what-i-say");
+        assert_eq!(
+            switch["description"].as_str(),
+            Some(format!("{description}. {reason}").as_str())
+        );
+    };
+
+    rt.state.settings.transcription.model = TranscriptionModelId::WhisperLargeV3Turbo;
     rt.state.settings.transcription.language = "es".into();
-    refresh(&mut rt);
-    let copy = texts_under(&rt, "clean-up-output");
-    assert!(copy.iter().any(|text| text == "English only"), "{copy:?}");
-    assert!(
-        !copy
-            .iter()
-            .any(|text| text == "Paused: dictation language is Detect")
+    blocked(&mut rt, "Only works in English. Your language is Spanish");
+
+    rt.state.settings.transcription.model = TranscriptionModelId::ParakeetV3;
+    rt.state.settings.transcription.language = "auto".into();
+    blocked(
+        &mut rt,
+        "Your model doesn't say which language it heard. Set Language to English to use it",
     );
 
-    // Off, it makes no claim either way.
+    // Russian, with a keyboard layout on Auto: a model that reports its
+    // language lets that layout's dictations be cleaned, so nothing is said
+    // while switching is on (#3767).
+    rt.state.settings.transcription.language = "ru".into();
+    let layout = crate::app_settings::KeyboardModelChoice {
+        model: TranscriptionModelId::Qwen3Asr17B,
+        language: "auto".into(),
+    };
+    let switching = &mut rt.state.settings.keyboard_model_switching;
+    switching
+        .mappings
+        .insert("com.apple.keylayout.ABC".into(), layout);
+    switching.enabled = true;
+    refresh(&mut rt);
+    assert_eq!(note(&rt), None);
+    rt.state.settings.keyboard_model_switching.enabled = false;
+    blocked(&mut rt, "Only works in English. Your language is Russian");
     rt.state.settings.transcription.language = "auto".into();
+
+    // Off, the switch stays disabled but nothing is said.
     rt.state.settings.clean_up_what_i_say = false;
     refresh(&mut rt);
-    let copy = texts_under(&rt, "clean-up-output");
-    assert!(
-        !copy
-            .iter()
-            .any(|text| text == "Paused: dictation language is Detect")
-    );
-    assert!(copy.iter().any(|text| text == description), "{copy:?}");
+    assert_eq!(note(&rt), None);
+    tap(&mut rt, "clean-up-what-i-say");
+    assert!(!rt.state.settings.clean_up_what_i_say);
+    rt.state.settings.clean_up_what_i_say = true;
+
+    // A model that reports its language runs it on Auto, and the switch works.
+    rt.state.settings.transcription.model = TranscriptionModelId::WhisperLargeV3Turbo;
+    refresh(&mut rt);
+    assert_eq!(note(&rt), None);
+    tap(&mut rt, "clean-up-what-i-say");
+    assert!(!rt.state.settings.clean_up_what_i_say);
+    tap(&mut rt, "clean-up-what-i-say");
+    assert!(rt.state.settings.clean_up_what_i_say);
+
+    // An English mode keeps it running whatever the dictation language is.
+    rt.state.settings.transcription.model = TranscriptionModelId::ParakeetV3;
+    rt.state.settings.dictation_processing.default_mode.speech =
+        Some(crate::app_settings::KeyboardModelChoice {
+            model: TranscriptionModelId::WhisperLargeV3Turbo,
+            language: "en".into(),
+        });
+    refresh(&mut rt);
+    assert_eq!(note(&rt), None);
 }
 
 #[test]
@@ -849,6 +905,28 @@ fn the_cancel_shortcut_shows_in_toggle_and_restores_escape() {
     let portal = runtime("portal-toggle-cancel", true, PANE_SIZE);
     assert!(portal.find("cancel-shortcut").is_some());
     assert!(portal.find("cancel-hotkey").is_none());
+}
+
+/// Labs › Cancel in any mode: Hold shows the cancel row too, with the key
+/// the person saved (issue 3399).
+#[test]
+fn the_cancel_shortcut_shows_in_hold_while_cancel_any_mode_is_on() {
+    use crate::app_settings::{HotkeyBinding, HotkeyKey};
+    let mut rt = runtime("mac-settings", true, PANE_SIZE);
+    assert!(rt.find("cancel-shortcut").is_none(), "Hold has no cancel");
+    rt.state.settings.labs.cancel_any_mode = true;
+    rt.state.settings.cancel_hotkey = HotkeyBinding {
+        modifiers: Default::default(),
+        key: Some(HotkeyKey {
+            code: 105,
+            label: "F13".into(),
+        }),
+    };
+    refresh(&mut rt);
+    assert!(rt.find("cancel-shortcut").is_some(), "the lab shows it");
+    assert!(rt.find("cancel-hotkey").is_some());
+    // The row offers Reset because the saved key is not Escape.
+    assert!(rt.find("restore-cancel-shortcut").is_some());
 }
 
 #[test]

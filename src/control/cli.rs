@@ -86,6 +86,11 @@ pub enum ControlCli {
         /// processing.
         #[arg(long)]
         raw: bool,
+        /// With `start` or `toggle` (macOS): record this dictation from the
+        /// connected microphone named (exactly as Settings lists it, any
+        /// case, or a unique part of its name); the saved microphone stays.
+        #[arg(long, value_name = "NAME")]
+        mic: Option<String>,
         #[command(flatten)]
         output: Output,
     },
@@ -289,7 +294,8 @@ pub enum ModelCommand {
         /// A model id from `hex model list`.
         model: String,
         /// A language the model supports (default: its best match for the
-        /// current language).
+        /// current language), or a comma list such as en,es: Auto, picking
+        /// only among those (Labs › Only my languages).
         #[arg(long)]
         language: Option<String>,
         #[command(flatten)]
@@ -461,13 +467,22 @@ pub fn run(command: ControlCli, top_level: impl FnOnce() -> clap::Command) -> u8
             action,
             print,
             raw,
+            mic,
             output,
         } => {
-            if let Err(error) = super::check_flags(action, print, raw) {
+            if let Err(error) = super::check_flags(action, print, raw, mic.is_some()) {
                 eprintln!("hex: {}", error.message);
                 return 2;
             }
-            send(ControlCommand::Dictation { action, print, raw }, output)
+            send(
+                ControlCommand::Dictation {
+                    action,
+                    print,
+                    raw,
+                    mic,
+                },
+                output,
+            )
         }
         ControlCli::PasteLast { output } => send(ControlCommand::PasteLast, output),
         ControlCli::TypedText { output } => send(ControlCommand::TypedText, output),
@@ -785,6 +800,21 @@ fn meetings(command: crate::control::transcript_cli::MeetingsCommand) -> u8 {
         MeetingsCommand::CopyLast { output } => send(ControlCommand::MeetingCopyLast, output),
         MeetingsCommand::Delete { id, output } => {
             send(ControlCommand::MeetingDelete { id }, output)
+        }
+        MeetingsCommand::Retranscribe {
+            id,
+            cancel: true,
+            output,
+            ..
+        } => send(ControlCommand::MeetingRetranscribeCancel { id }, output),
+        MeetingsCommand::Retranscribe {
+            id,
+            language,
+            output,
+            ..
+        } => send(ControlCommand::MeetingRetranscribe { id, language }, output),
+        MeetingsCommand::RestoreTranscript { id, output } => {
+            send(ControlCommand::MeetingRestoreTranscript { id }, output)
         }
         command => report(crate::control::transcript_cli::meetings(&command)),
     }

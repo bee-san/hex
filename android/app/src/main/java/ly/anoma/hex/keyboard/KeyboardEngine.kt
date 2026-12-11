@@ -12,10 +12,12 @@ import java.util.concurrent.Executor
 import ly.anoma.hex.speech.DictationEdit
 import ly.anoma.hex.speech.DictationEdits
 import ly.anoma.hex.speech.DictationText
+import ly.anoma.hex.speech.LetterCase
 import ly.anoma.hex.speech.Spoken
 import ly.anoma.hex.speech.SpokenText
 import ly.anoma.hex.typing.AdaptiveTouch
 import ly.anoma.hex.typing.Correction
+import ly.anoma.hex.typing.EarlierWords
 import ly.anoma.hex.typing.FastTaps
 import ly.anoma.hex.typing.KeyGrid
 import ly.anoma.hex.typing.KeyPoint
@@ -183,10 +185,12 @@ internal class KeyboardEngine(
         else anchor == current
     }
 
-    private fun wordBeforeCursorMatches(w: TypingWord): Boolean {
+    private fun wordBeforeCursorMatches(w: TypingWord, before: String? = null): Boolean {
         val token = w.token
         if (token.isEmpty() || secure) return false
-        val window = target.before(token.length + 16) ?: return false
+        // A text the caller already read is used when it ends with the word: reading the field again waits on the app's
+        // main thread for what the caller has. One that no longer does is a field that changed under it, read afresh.
+        val window = before?.takeIf { it.endsWith(token) } ?: target.before(token.length + 16) ?: return false
         if (!window.endsWith(token)) return false
         if (window.length == token.length) return true
         return w.startsWord(window.dropLast(token.length))
@@ -323,6 +327,7 @@ internal class KeyboardEngine(
         learnsTyping = field.learns
         typed?.field(field.learns && field.corrects && !field.secure)
         resetTyping(); word = null; clearSpaces(); forgetSwipe(); toldSwipe = false
+        recentFixes.clear(); earlier = null; cycleOnLift = null
         adaptive = adaptiveTouch(); adaptive?.beginSession()
         fast = fastTaps()
         pad = Pad.of(attribute.inputType)
@@ -335,6 +340,9 @@ internal class KeyboardEngine(
     fun updateSelection(oldSelStart: Int, oldSelEnd: Int, newSelStart: Int, newSelEnd: Int) {
         tracker.observe()
         typed?.changed(newSelStart, newSelEnd)
+        // Where Hex's own edit said the cursor would land: a report elsewhere is the cursor put there by hand.
+        val predicted = newSelStart == selStart && newSelEnd == selEnd
+        var byHand = false
         selectionSeq++
         selStart = newSelStart; selEnd = newSelEnd
         // Mozc's composition moves the cursor as it grows: the strip is its words, kept until the composition goes.
@@ -345,7 +353,7 @@ internal class KeyboardEngine(
                 if (newSelStart == expectedCaret && newSelEnd == expectedCaret) {
                     pendingCarets.clear()
                 } else if (newSelStart != newSelEnd || oldSelStart == expectedCaret) {
-                    adaptive?.forget(); resetTyping(); showStrip(emptyList())
+                    adaptive?.forget(); resetTyping(); showStrip(emptyList()); byHand = true
                 } else {
                     val idx = pendingCarets.indexOf(newSelStart)
                     if (idx >= 0) {
@@ -359,7 +367,7 @@ internal class KeyboardEngine(
                             else -> false
                         }
                         if (!matchesHost) {
-                            adaptive?.forget(); resetTyping(); showStrip(emptyList())
+                            adaptive?.forget(); resetTyping(); showStrip(emptyList()); byHand = true
                         } else {
                             expectedCaret = newSelStart
                             pendingCarets.clear()
@@ -376,6 +384,13 @@ internal class KeyboardEngine(
             refreshCaps()
             // The strip's Undo tool follows the autocorrection still being right before the cursor.
             if (feedback.keyboardTools && undo != null) surface?.toolsChanged()
+            // Labs › Keyboard › Fix earlier words: the cursor put into a finished word offers what it could be.
+            if (expectedCaret < 0 && !predicted && !swiping) byHand = true
+            // A paste's text lands where the editor puts it: not a cursor put into a word by hand.
+            if (pastedMove) { pastedMove = false; byHand = false }
+            val offered = earlier
+            if (byHand && newSelStart == newSelEnd) { if (!offerEarlierWord() && offered != null) showStrip(emptyList()) }
+            else if (offered != null && newSelStart != offered.caret) { earlier = null; showStrip(emptyList()) }
         }
     }
 
@@ -443,13 +458,27 @@ internal class KeyboardEngine(
         background.execute { decoder.personal = read(decoder.model) }
     }
 
+    // The caps mode the field last answered, for this cursor, this mask and this edit: a space asks for the next words it
+    // offers and again when the app reports the space, and getCursorCapsMode waits on the app's main thread like every
+    // other call. Any edit of ours asks again ([edits]).
+    private var capsCaret = -2
+    private var capsMask = -1
+    private var capsEdits = -1
+    private var capsAnswer = false
+    private var edits = 0
     /** Whether the field asks for a capital here (with Auto-capitalisation on), or caps lock is on: what shift would show. */
     private fun capsWanted(): Boolean {
         if (shift.locked) return true
         if (!feedback.autoCapitalize) return false
         val mask = (editor?.inputType ?: 0) and
             (InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or InputType.TYPE_TEXT_FLAG_CAP_WORDS or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES)
-        return emojiQuery == null && !secure && mask != 0 && target.capsMode(mask) != 0
+        if (emojiQuery != null || secure || mask == 0) return false
+        // A field that never told us where its cursor is has no "same cursor" to keep: ask it every time.
+        if (selStart < 0) return target.capsMode(mask) != 0
+        if (capsCaret == selStart && capsMask == mask && capsEdits == edits) return capsAnswer
+        capsAnswer = target.capsMode(mask) != 0
+        capsCaret = selStart; capsMask = mask; capsEdits = edits
+        return capsAnswer
     }
     private fun refreshCaps(force: Boolean = false) {
         val was = shift.uppercase
@@ -474,12 +503,23 @@ internal class KeyboardEngine(
     /** Shift went down: it acts at once, so a held shift and a letter type a capital. */
     fun shiftDown() {
         if (symbols) return
+        // Labs › Keyboard › Shift changes a word's case: at a word, a tap recases it on lifting; a chord still types a
+        // capital, and a tap that unlocks caps lock only unlocks it.
+        cycleOnLift = if (feedback.shiftCyclesCase && shift.mode != ShiftState.Mode.Locked && !shift.held &&
+            caretWord()?.head?.isNotEmpty() == true) shift.mode else null
         shift.down(clock()); showPlane()
     }
     /** Shift lifted: releases a held shift or tap, never toggling symbol pages. */
     fun shiftUp() {
         val was = shift.uppercase
-        shift.up()
+        val chord = shift.up()
+        val previous = cycleOnLift
+        cycleOnLift = null
+        if (previous != null && !chord && !symbols) {
+            val at = caretWord()
+            if (at != null && at.head.isNotEmpty() && recase(at)) { shift.restore(ShiftState.Mode.Off); showPlane(); return }
+            shift.restore(previous)
+        }
         if (!symbols && was != shift.uppercase) showPlane()
     }
     /** Symbol page switch (=< and ?123 on row 3 of the symbol pages). */
@@ -490,6 +530,7 @@ internal class KeyboardEngine(
     }
     /** Cancels a held shift without locking or toggling symbol pages. */
     fun cancelShift() {
+        cycleOnLift = null
         if (!shift.held) return
         val was = shift.uppercase
         shift.typed()
@@ -702,7 +743,7 @@ internal class KeyboardEngine(
     fun likelierLetter(hit: Char, near: Map<Char, Double>, keys: Collection<Char>): Char {
         val w = word ?: return hit
         if (emojiQuery != null || w.standIn || exactField || near.isEmpty() || symbols || shift.locked || !feedback.autocorrect || !target.connected) return hit
-        return w.likelierKey(before(), hit, near, keys)
+        return w.likelierKey(hit, near, keys)
     }
     /** Shift as the keys show it: letters type capitals while it is on or held. */
     val uppercase get() = shift.uppercase
@@ -884,14 +925,15 @@ internal class KeyboardEngine(
      * inside a word); and a word being typed with a letter after the cursor (Gmail's Smart Compose text)
      * goes in with its space before that text rather than a tap that does nothing. */
     fun pickSuggestion(text: String) {
+        earlier?.let { e -> earlier = null; pickEarlier(e, text); return }
         japaneseTyping()?.takeIf { it.composing }?.let { input -> edited(); if (input.pick(text, target)) { showJapanese(input); return } }
         val w = word ?: return
         if (pickSwiped(text)) return
         edited()
         if (secure || (symbols && w.token.isEmpty())) return
         val old = w.token
-        if (old.isNotEmpty() && !wordBeforeCursorMatches(w)) { resetTyping(); showStrip(emptyList()); return }
         val b = before()
+        if (old.isNotEmpty() && !wordBeforeCursorMatches(w, b)) { resetTyping(); showStrip(emptyList()); return }
         val lead = old.isEmpty() && canEndWord() && !w.startsWord(b) && TypingWord.endsBareWord(b)
         // A next word goes in only where the strip offers next words: never before a letter, as inside a word.
         if (old.isEmpty() && (!canEndWord() || (!lead && !w.startsWord(b)))) return
@@ -1018,12 +1060,13 @@ internal class KeyboardEngine(
                     return
                 }
             }
-            if (feedback.autocorrect && correctingField && old.isNotEmpty() && wordBeforeCursorMatches(w)) {
+            if (feedback.autocorrect && correctingField && old.isNotEmpty() && wordBeforeCursorMatches(w, b)) {
                 val speed = w.speed
                 val fix = w.finish(' ', point, grid, ::smartWord) { orig, repl -> feedback.blocked(lang, orig, repl) }
                 if (fix != null && replace(fix.original, fix.replacement + " ")) {
                     cancelChip()
                     undo = Undo(lang, fix.original, fix.replacement, speed)
+                    rememberFix(lang, fix.original, fix.replacement)
                     if (expectedCaret >= 0) recordExpectedCaret(expectedCaret + fix.replacement.length + 1 - fix.original.length)
                     teachEnd(b, fix); w.reset()
                     afterSpace(now, advanceBefore(b, fix.original.length, fix.replacement + " "))
@@ -1054,7 +1097,7 @@ internal class KeyboardEngine(
         val b = before()
         val placed = if (smartQuotesHere()) SmartQuotes.typed(value, b.lastOrNull()) else value
         val w = word
-        if (value == '\'' && w != null && w.token.isNotEmpty() && wordBeforeCursorMatches(w) &&
+        if (value == '\'' && w != null && w.token.isNotEmpty() && wordBeforeCursorMatches(w, b) &&
             canEndWord() && !w.startsWord(b + placed)) {
             keyIn(); edited(); kept.drop(); undo = null; clearSpaces()
             val str = placed.toString()
@@ -1116,7 +1159,7 @@ internal class KeyboardEngine(
                     showPredictions(advanceBefore(text, swap.original.length, inserted)); inputDone(); return
                 }
             }
-            if (feedback.autocorrect && correctingField && w.token.isNotEmpty() && wordBeforeCursorMatches(w)) {
+            if (feedback.autocorrect && correctingField && w.token.isNotEmpty() && wordBeforeCursorMatches(w, text)) {
                 val lang = w.decoder.model.language
                 val speed = w.speed
                 val fix = w.finish(value[0], commit = ::smartWord) { orig, repl -> feedback.blocked(lang, orig, repl) }
@@ -1126,6 +1169,7 @@ internal class KeyboardEngine(
                     teachEnd(text, fix)
                     w.reset()
                     undo = Undo(lang, fix.original, fix.replacement, speed, trailing = value)
+                    rememberFix(lang, fix.original, fix.replacement)
                     if (caretBase >= 0) recordExpectedCaret(caretBase + fix.replacement.length + value.length - fix.original.length)
                     showPredictions(advanceBefore(text, fix.original.length, fix.replacement + value))
                     if (feedback.keyboardTools) surface?.toolsChanged()
@@ -1170,7 +1214,7 @@ internal class KeyboardEngine(
             showStrip(listOf(Suggestion(last.original.substringAfterLast(' '), Suggestion.Kind.Typed))); return
         }
         val w = word
-        val track = w != null && w.token.isNotEmpty() && !hasSelection() && wordBeforeCursorMatches(w)
+        val track = w != null && w.token.isNotEmpty() && !hasSelection() && wordBeforeCursorMatches(w, b)
         if (hasSelection()) { adaptive?.forget(); commitToTarget(""); resetTyping() }
         else {
             // Adaptive touch: a letter erased and retyped at the same place teaches where the first tap meant to go.
@@ -1185,11 +1229,14 @@ internal class KeyboardEngine(
             }
             if (!track) resetTyping()
         }
-        if (w != null && w.token.isNotEmpty()) showSuggestions(w) else showStrip(emptyList())
+        // Labs › Keyboard › Fix earlier words: the space or mark after a finished word deleted puts the cursor back at
+        // its end, and the strip offers what it could be.
+        if (w != null && w.token.isNotEmpty()) showSuggestions(w)
+        else if (track || b.lastOrNull()?.isLetter() != false || !offerEarlierWord()) showStrip(emptyList())
     }
     /** Text went in through the editor's own paste (the strip's Paste tool): the word in progress is not
      * what is before the cursor any more. */
-    fun pasted() { typed?.dictated(); edited(); adaptive?.forget(); resetTyping(); clearSpaces(); showStrip(emptyList()) }
+    fun pasted() { pastedMove = true; typed?.dictated(); edited(); adaptive?.forget(); resetTyping(); clearSpaces(); showStrip(emptyList()) }
 
     fun enter() {
         emojiQuery?.let { it.enter(); return }
@@ -1394,7 +1441,95 @@ internal class KeyboardEngine(
     private fun edited() {
         typed?.typed()
         afterRead = false
+        edits++
         if (dictated != null) offerUndo(null); continuation.clear(); forgetSwipe(); retries.forget()
+    }
+
+    // MARK: Labs › Keyboard › Shift changes a word's case and Fix earlier words (CaretWord.kt, EarlierWords.kt)
+
+    /** Shift's mode before a tap that may recase the word at the cursor, while that tap is down. */
+    private var cycleOnLift: ShiftState.Mode? = null
+    /** The editor's own paste just moved the cursor ([pasted]). */
+    private var pastedMove = false
+    /** An autocorrection made in this field: its language, the word typed and the word that went in. */
+    private class MadeFix(val language: String, val typed: String, val replacement: String)
+    private val recentFixes = ArrayDeque<MadeFix>()
+    /** What Fix earlier words offers on the strip, for the word at [caret]. */
+    private class Earlier(val at: CaretWord, val caret: Int, val language: String, val fix: MadeFix?)
+    private var earlier: Earlier? = null
+
+    private fun rememberFix(language: String, original: String, replacement: String) {
+        val typed = original.substringAfterLast(' '); val put = replacement.substringAfterLast(' ')
+        if (typed.isEmpty() || put.isEmpty() || typed == put) return
+        if (recentFixes.size >= 20) recentFixes.removeFirst()
+        recentFixes.addLast(MadeFix(language, typed, put))
+    }
+
+    /** The word at the cursor, where the letters page types into an ordinary field with nothing selected. */
+    private fun caretWord(): CaretWord? {
+        if (secure || !target.connected || keyEventEditor || symbols || pad != null || exactField || hasSelection()) return null
+        if (japaneseTyping()?.composing == true || emojiQuery != null) return null
+        return CaretWord.at(target.before(48) ?: return null, target.after(48).orEmpty())
+    }
+
+    /** Replaces the word around the cursor with [new], the cursor then [caretAt] characters into it. */
+    private fun replaceWord(at: CaretWord, new: String, caretAt: Int): Boolean {
+        if (at.tail.isEmpty() && caretAt == new.length) return replace(at.head, new)
+        val caret = selStart
+        if (caret < 0 || hasSelection()) return false
+        endComposing()
+        val start = caret - at.head.length
+        target.beginBatch()
+        val ok = try {
+            target.setSelection(start, caret + at.tail.length) && target.commit(new) && target.setSelection(start + caretAt, start + caretAt)
+        } finally { target.endBatch() }
+        if (ok) { selStart = start + caretAt; selEnd = selStart }
+        return ok
+    }
+
+    /** Shift tapped at a word: lowercase, Title, ALL CAPS, round again. The word being typed stays the word being
+     * typed, now spelled as shown, and space keeps it as it is. */
+    private fun recase(at: CaretWord): Boolean {
+        val next = WordCase.next(at.word, LetterCase.locale(layoutLanguage().code))
+        if (next == at.word || next.length != at.word.length) return false
+        val w = word
+        val typing = w != null && at.tail.isEmpty() && w.token.isNotEmpty() && w.token == at.head
+        if (!replaceWord(at, next, at.head.length)) return false
+        edited(); clearSpaces(); undo = null
+        if (typing) { prefix = at.before.takeLast(40); w!!.restored(next, prefix); showSuggestions(w) }
+        else { resetTyping(); showStrip(emptyList()) }
+        return true
+    }
+
+    /** Labs › Keyboard › Fix earlier words: offers on the strip what the finished word at the cursor could be, and
+     * whether it did. */
+    private fun offerEarlierWord(): Boolean {
+        earlier = null
+        if (!feedback.fixEarlierWords || !correctingField) return false
+        val model = word?.takeIf { !it.standIn }?.decoder?.model ?: return false
+        val at = caretWord() ?: return false
+        val fix = recentFixes.lastOrNull { it.language == model.language && it.replacement.equals(at.word, ignoreCase = true) }
+        val next = at.after.trimStart().takeWhile { it.isLetter() || it == '\'' || it == '\u2019' }.takeIf {
+            it.isNotEmpty() && at.after.firstOrNull()?.let { c -> c.isWhitespace() } == true
+        }
+        val options = EarlierWords.options(model, at.word, TypingWord.previousWord(at.before).takeIf { it.isNotEmpty() },
+            next, TypingWord.startsSentence(at.before), fix?.typed) { feedback.blocked(model.language, at.word.lowercase(), it) }
+        if (options.isEmpty()) return false
+        earlier = Earlier(at, selStart, model.language, fix)
+        showStrip(options.map { Suggestion(it, if (it == fix?.typed) Suggestion.Kind.Typed else Suggestion.Kind.Word) })
+        return true
+    }
+
+    /** One of Fix earlier words' options tapped: it replaces the whole word, the cursor at its end. Choosing what you
+     * typed over an autocorrection also stops that fix coming back, as undoing it with Delete does. */
+    private fun pickEarlier(e: Earlier, text: String) {
+        val at = caretWord()
+        if (at == null || at.word != e.at.word || at.head != e.at.head || selStart != e.caret) { showStrip(emptyList()); return }
+        if (!replaceWord(at, text, text.length)) { showStrip(emptyList()); return }
+        edited(); clearSpaces(); resetTyping()
+        val fix = e.fix
+        if (fix != null && text == fix.typed && learnsTyping) feedback.undo(fix.language, fix.typed, fix.replacement)
+        showStrip(emptyList())
     }
 
     // MARK: Swipe typing (Keyboard › Swipe typing; SwipeTyping.kt and KeyPlaneView)

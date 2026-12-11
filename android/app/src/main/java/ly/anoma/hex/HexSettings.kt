@@ -41,6 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import ly.anoma.hex.backup.BackupRows
 import ly.anoma.hex.diagnostics.DiagnosticsPage
 import ly.anoma.hex.feedback.Feedback
 import ly.anoma.hex.feedback.FeedbackForm
@@ -49,6 +50,7 @@ import ly.anoma.hex.keyboard.ClipboardHistory
 import ly.anoma.hex.keyboard.hexClip
 import ly.anoma.hex.keyboard.VoiceOnly
 import ly.anoma.hex.keyboard.HoldDelay
+import ly.anoma.hex.keyboard.HoldSpace
 import ly.anoma.hex.keyboard.KeyboardHeight
 import ly.anoma.hex.speech.*
 import ly.anoma.hex.typing.AdaptiveTouchModel
@@ -69,9 +71,9 @@ private enum class Page(val title: Int) {
     Policy(R.string.settings_privacy_policy), Licences(R.string.settings_licences), Licence(R.string.settings_licences),
     Feedback(R.string.feedback_send_feedback), Diagnostics(R.string.diagnostics),
     Replacements(R.string.words_replacements), WordsFile(R.string.words_file), KeyColors(R.string.key_color),
-    HoldDelays(R.string.hold_delay), Sounds(R.string.dictation_sound);
+    HoldDelays(R.string.hold_delay), Holds(R.string.hold_space), Sounds(R.string.dictation_sound);
     val parent get() = when (this) {
-        Diagnostics, KeyColors, HoldDelays, Sounds -> Labs
+        Diagnostics, KeyColors, HoldDelays, Holds, Sounds -> Labs
         Language, Styles, Replacements, WordsFile -> Dictation
         Layout, Height -> Keyboard
         Policy, Licences -> Privacy
@@ -105,6 +107,20 @@ internal val HoldDelay.label get() = when (this) {
     HoldDelay.Short -> R.string.hold_delay_short
     HoldDelay.Default -> R.string.hold_delay_default
     HoldDelay.Long -> R.string.hold_delay_long
+}
+
+/** A Labs › Keyboard › Hold space choice's name. */
+internal val HoldSpace.label get() = when (this) {
+    HoldSpace.Languages -> R.string.hold_space_languages
+    HoldSpace.Cursor -> R.string.hold_space_cursor_choice
+    HoldSpace.Dictation -> R.string.hold_space_dictation
+}
+
+/** A Labs › Keyboard › Hold space choice's line under its name. */
+private val HoldSpace.detail get() = when (this) {
+    HoldSpace.Languages -> R.string.hold_space_languages_detail
+    HoldSpace.Cursor -> R.string.hold_space_cursor_detail_choice
+    HoldSpace.Dictation -> R.string.hold_space_dictation_detail
 }
 
 /** Faster English dictation's download problem, on its Labs row and the Dictation page's line. */
@@ -231,6 +247,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
     val imports = remember(revision) { words.imports }
     var vocabularyDraft by remember(imports) { mutableStateOf(speech.vocabularyTerms.joinToString("\n")) }
     val signature = remember(revision) { speech.signature }
+    val signatureSameLine = remember(revision) { speech.signatureSameLine }
     val appStyles = remember(revision) { speech.appStyles }
     val textingShorthand = remember(revision) { speech.textingShorthand }
     val britishSpelling = remember(revision) { speech.britishSpelling }
@@ -244,13 +261,16 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
     var signatureDraft by remember { mutableStateOf(speech.signatureText) }
     val emojiSuggestions = remember(revision) { typing.emojiSuggestions }
     val emojiSearch = remember(revision) { typing.emojiSearch }
+    val emojiFavourites = remember(revision) { typing.emojiFavourites }
+    val shiftCyclesCase = remember(revision) { typing.shiftCyclesCase }
+    val fixEarlierWords = remember(revision) { typing.fixEarlierWords }
     val keyboardTools = remember(revision) { typing.keyboardTools }
     val toolsBetweenWords = remember(revision) { typing.toolsBetweenWords }
     val clipboardHistory = remember(revision) { typing.clipboardHistory }
     val offerCopied = remember(revision) { typing.offerCopied }
     val smartQuotes = remember(revision) { typing.smartQuotes }
     val swipeDeleteLetters = remember(revision) { typing.swipeDeleteLetters }
-    val spaceHoldCursor = remember(revision) { typing.spaceHoldCursor }
+    val holdSpace = remember(revision) { typing.holdSpace }
     val marksTakeFixSpace = remember(revision) { typing.marksTakeFixSpace }
     val marksKeepSpace = remember(revision) { typing.marksKeepSpace }
     val holdClick = remember(revision) { typing.holdClick }
@@ -537,6 +557,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                         stringResource(R.string.settings_privacy_updates).takeIf { it.isNotEmpty() }?.let {
                             Label(it, muted = true, size = 14, lines = Int.MAX_VALUE)
                         }
+                        BackupRows()
                         Card {
                             Entry(stringResource(R.string.settings_privacy_policy), action = { open(Page.Policy) })
                             Rule(); Entry(stringResource(R.string.settings_licences), action = { open(Page.Licences) })
@@ -633,6 +654,9 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                             Signature.Problem.Length -> R.string.signature_too_long
                                         }), size = 13, muted = true)
                                     }
+                                    Rule()
+                                    Toggle(stringResource(R.string.signature_same_line), null,
+                                        signatureSameLine) { speech.signatureSameLine = it }
                                 }
                                 Rule()
                                 // Labs › Output › Style for each app: off, every dictation is written in the chosen style.
@@ -671,6 +695,10 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                 Toggle(stringResource(R.string.emoji_search), stringResource(R.string.emoji_search_detail),
                                     emojiSearch) { typing.emojiSearch = it }
                                 Rule()
+                                // Labs › Keyboard › Emoji favourites: off, the panel is the picker's alone and no pins are read.
+                                Toggle(stringResource(R.string.emoji_favourites), stringResource(R.string.emoji_favourites_detail),
+                                    emojiFavourites, noteLines = Int.MAX_VALUE) { typing.emojiFavourites = it }
+                                Rule()
                                 Toggle(stringResource(R.string.keyboard_tools), stringResource(R.string.keyboard_tools_detail),
                                     keyboardTools) { typing.keyboardTools = it }
                                 Rule()
@@ -684,15 +712,23 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                 Toggle(stringResource(R.string.swipe_delete_letters), stringResource(R.string.swipe_delete_letters_detail),
                                     swipeDeleteLetters) { typing.swipeDeleteLetters = it }
                                 Rule()
+                                // Labs › Keyboard › Shift changes a word's case: off, shift only capitalises the next letter.
+                                Toggle(stringResource(R.string.shift_cycles_case), stringResource(R.string.shift_cycles_case_detail),
+                                    shiftCyclesCase, noteLines = Int.MAX_VALUE) { typing.shiftCyclesCase = it }
+                                Rule()
+                                // Labs › Keyboard › Fix earlier words: off, the strip is empty in a finished word.
+                                Toggle(stringResource(R.string.fix_earlier_words), stringResource(R.string.fix_earlier_words_detail),
+                                    fixEarlierWords, noteLines = Int.MAX_VALUE) { typing.fixEarlierWords = it }
+                                Rule()
                                 DeleteWordsRows(typing, revision)
                                 Rule()
                                 // Labs › Keyboard › Hold delay: Default is today's timing, so it is the lab off.
                                 Entry(stringResource(R.string.hold_delay), stringResource(R.string.hold_delay_detail),
                                     value = stringResource(holdDelay.label), action = { open(Page.HoldDelays) })
                                 Rule()
-                                // Labs › Keyboard › Hold space to move the cursor: off, holding the space bar opens the language menu.
-                                Toggle(stringResource(R.string.space_hold_cursor), stringResource(R.string.space_hold_cursor_detail),
-                                    spaceHoldCursor) { typing.spaceHoldCursor = it }
+                                // Labs › Keyboard › Hold space: Change language is what a hold has always done, so it is the lab off.
+                                Entry(stringResource(R.string.hold_space), stringResource(R.string.hold_space_detail),
+                                    value = stringResource(holdSpace.label), action = { open(Page.Holds) })
                                 Rule()
                                 ImportedWordsRows(typing, revision)
                                 Rule()
@@ -857,6 +893,13 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             if (i != 0) Rule()
                             Entry(stringResource(it.label), stringResource(R.string.hold_delay_millis, it.millis),
                                 value = if (it == holdDelay) "✓" else "", action = { typing.holdDelay = it; open(Page.Labs) })
+                        }
+                    }
+                    Page.Holds -> Card {
+                        HoldSpace.entries.forEachIndexed { i, it ->
+                            if (i != 0) Rule()
+                            Entry(stringResource(it.label), stringResource(it.detail),
+                                value = if (it == holdSpace) "✓" else "", action = { typing.holdSpace = it; open(Page.Labs) })
                         }
                     }
                     Page.Sounds -> SoundSetPage(soundSet) { speech.soundSet = it }

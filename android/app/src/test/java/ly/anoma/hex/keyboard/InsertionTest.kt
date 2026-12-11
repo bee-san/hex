@@ -330,6 +330,8 @@ class InsertionTest {
             "Send it to Priya at signyahoo.com." to "Send it to priya@yahoo.com.",
             "My email is John at the rate gmail.com" to "My email is john@gmail.com",
             "My email is john at therategmail.com." to "My email is john@gmail.com.",
+            // A plain "at" between a name and a domain is an address too (#2882).
+            "My email is john at gmail.com." to "My email is john@gmail.com.",
         )) assertEquals(spoken, written, SpokenCleanup.symbols(spoken, "en-IN"))
     }
     @Test fun atInItsOwnMeaningStays() {
@@ -337,7 +339,7 @@ class InsertionTest {
             "We are spending at the rate we planned.", "At the rate you're going, you'll finish early.",
             "Meet me at the office at 5.", "Look at that dot on the map.", "I'm good at sign language.",
             "john at the rate gmail", "Send it at the rate", "Wait at the gate dot com", "Send it to priya@yahoo.com",
-            "My email is john at gmail.com.", "Prices Are growing at the rate of5% a year",
+            "Prices Are growing at the rate of5% a year",
             "Rates went up at the ratepayers' meeting.")) assertEquals(spoken, SpokenCleanup.symbols(spoken, "en-IN"))
         assertEquals("john at the rate gmail dot com", SpokenCleanup.symbols("john at the rate gmail dot com", "es"))
     }
@@ -606,9 +608,9 @@ class InsertionTest {
         // At most three, the pick last.
         assertEquals(listOf(DictationLanguage.English, DictationLanguage.Spanish, DictationLanguage.German),
             DictationLanguage.candidates(DictationLanguage.English, listOf("es", "de", "fr"), DictationLanguage.Italian))
-        // Bokmål and Nynorsk are one; Danish, Swedish and languages Hex doesn't dictate never count.
+        // Bokmål and Nynorsk are one; Danish and languages Hex doesn't dictate never count.
         assertEquals(listOf(DictationLanguage.English, DictationLanguage.Norwegian),
-            DictationLanguage.candidates(DictationLanguage.English, listOf("nb", "nn", "da", "sv", "ko"), null))
+            DictationLanguage.candidates(DictationLanguage.English, listOf("nb", "nn", "da", "ko"), null))
         // One language: nothing to choose among, so dictation runs as it does with the lab off.
         assertEquals(listOf(DictationLanguage.English), DictationLanguage.candidates(DictationLanguage.English, listOf("en", "zh"), null))
         assertEquals(listOf(DictationLanguage.English),
@@ -683,7 +685,7 @@ class InsertionTest {
         assertEquals(PhoneLanguage(DictationLanguage.English, "中文"), phone("zh-CN"))
         // The phone's own list, whatever Hex's App language: English only, with Hex in 中文, is English, said as such.
         assertEquals(PhoneLanguage(DictationLanguage.English), phone("en-US"))
-        assertEquals(PhoneLanguage(DictationLanguage.English, "Svenska"), phone("sv-SE", "en-US"))
+        assertEquals(PhoneLanguage(DictationLanguage.English, "Dansk"), phone("da-DK", "en-US"))
         assertEquals(PhoneLanguage(DictationLanguage.Portuguese, others = listOf(DictationLanguage.English)), phone("pt-BR", "en-US"))
         assertEquals(PhoneLanguage(DictationLanguage.Spanish, others = listOf(DictationLanguage.English, DictationLanguage.Portuguese)),
             phone("es-ES", "en-US", "pt-BR"))

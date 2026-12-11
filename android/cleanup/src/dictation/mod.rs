@@ -1,9 +1,13 @@
-//! The parts of desktop Hex's `dictation` module the cleanup step reads: its own folder and short_terms.rs as they are,
-//! the rest standing in.
+//! The parts of desktop Hex's `dictation` module the cleanup step reads: its own folder, short_terms.rs and
+//! english_casing.rs as they are, the rest standing in.
 pub mod cleanup;
 
 #[path = "../../../../src/dictation/short_terms.rs"]
 pub mod short_terms;
+
+#[allow(dead_code)]
+#[path = "../../../../src/dictation/english_casing.rs"]
+pub mod english_casing;
 
 pub mod screen_vocabulary {
     include!(concat!(env!("OUT_DIR"), "/kebab.rs"));

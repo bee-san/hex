@@ -26,11 +26,17 @@ internal class ShiftState {
         }
     }
 
-    /** A chord (a letter typed while held) neither stays on nor counts towards a double tap. */
-    fun up() {
+    /** A chord (a letter typed while held) neither stays on nor counts towards a double tap. Returns whether it was one. */
+    fun up(): Boolean {
         held = false
-        if (typedWhileHeld) { typedWhileHeld = false; lastTapDown = -1; if (mode != Mode.Locked) mode = Mode.Off }
+        if (!typedWhileHeld) return false
+        typedWhileHeld = false; lastTapDown = -1; if (mode != Mode.Locked) mode = Mode.Off
+        return true
     }
+
+    /** The tap changed a word's case instead (Labs › Keyboard › Shift changes a word's case): shift is as it was before
+     * it went down, and the tap counts towards no double tap. */
+    fun restore(previous: Mode) { mode = previous; lastTapDown = -1 }
 
     /** A character went in. */
     fun typed() {
