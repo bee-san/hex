@@ -5,13 +5,13 @@ import java.util.Locale
 /** Deletion-only repairs. ES/DE/NO mirror SpokenCleanupRules; English uses explicit
  * markers and safe replacement anchors in lieu of iOS's learned English tagger. */
 internal object SpokenCleanup {
-    /** Whether cleanup has rules for [code]: English, Spanish, German and Norwegian (Bokmål or
-     * Nynorsk, written "no" by Whisper). Another language keeps its words as heard, so a switch
+    /** Whether cleanup has rules for [code]: English, Spanish, German, Norwegian (Bokmål or
+     * Nynorsk, written "no" by Whisper) and Japanese ([JapaneseCleanup]). Another language keeps its words as heard, so a switch
      * reading On there would promise a cleanup nothing runs. */
     fun supports(code: String): Boolean =
         code.substringBefore('-').substringBefore('_').lowercase(Locale.ROOT) in supportedLanguages
 
-    private val supportedLanguages = setOf("en", "es", "de", "no", "nb", "nn")
+    private val supportedLanguages = setOf("en", "es", "de", "no", "nb", "nn", "ja")
 
     val sounds = mapOf("en" to "um+|uh+|er+|ah+", "es" to "e+h+m*|e+m+|m{2,}|hm+",
         "de" to "ä+h+m*|ö+h+m*|hm+", "no" to "e+h+m*|ø+h+m*|ö+h+m*|hm+")
@@ -65,6 +65,7 @@ internal object SpokenCleanup {
     private val fragment = Regex("[A-Za-z]{1,3}-")
 
     fun clean(text: String, lang: String): String {
+        if (lang.substringBefore('-') == "ja") return JapaneseCleanup.clean(text)
         val r = rules[lang] ?: return text
         val input = text.split(Regex("\\s+")).filter(String::isNotBlank)
         val words = input.toMutableList()

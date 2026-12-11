@@ -46,7 +46,8 @@ internal object SpokenText {
         val english = code(language) == "en"
         if (style == Style.Verbatim) return collapse(trimmed)
         // Lists first, so "dash … dash …" stays a list and "comma, new line" keeps its comma.
-        val stripped = stripFillers(trimmed, fillers(language))
+        // Japanese has no spaces to find its えー and えっと between: JapaneseCleanup reads them by clause.
+        val stripped = if (code(language) == "ja") JapaneseCleanup.hesitations(trimmed) else stripFillers(trimmed, fillers(language))
         val listed = if (lists) SpokenLists.format(stripped, language) else stripped
         val cleaned = if (punctuation) SpokenPunctuation.format(listed, language) else listed
         return when (style) {
