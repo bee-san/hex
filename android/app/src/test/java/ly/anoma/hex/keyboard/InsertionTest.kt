@@ -330,6 +330,8 @@ class InsertionTest {
             "Send it to Priya at signyahoo.com." to "Send it to priya@yahoo.com.",
             "My email is John at the rate gmail.com" to "My email is john@gmail.com",
             "My email is john at therategmail.com." to "My email is john@gmail.com.",
+            // A plain "at" between a name and a domain is an address too (#2882).
+            "My email is john at gmail.com." to "My email is john@gmail.com.",
         )) assertEquals(spoken, written, SpokenCleanup.symbols(spoken, "en-IN"))
     }
     @Test fun atInItsOwnMeaningStays() {
@@ -337,7 +339,7 @@ class InsertionTest {
             "We are spending at the rate we planned.", "At the rate you're going, you'll finish early.",
             "Meet me at the office at 5.", "Look at that dot on the map.", "I'm good at sign language.",
             "john at the rate gmail", "Send it at the rate", "Wait at the gate dot com", "Send it to priya@yahoo.com",
-            "My email is john at gmail.com.", "Prices Are growing at the rate of5% a year",
+            "Prices Are growing at the rate of5% a year",
             "Rates went up at the ratepayers' meeting.")) assertEquals(spoken, SpokenCleanup.symbols(spoken, "en-IN"))
         assertEquals("john at the rate gmail dot com", SpokenCleanup.symbols("john at the rate gmail dot com", "es"))
     }

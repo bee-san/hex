@@ -214,7 +214,11 @@ internal object SpokenCleanup {
     private fun english(lang: String?) = (lang ?: "en").substringBefore('-').lowercase(Locale.ROOT) == "en"
 
     /** "at the rate" (India's name for @) before a domain, and "at sign" anywhere, become "@"; an
-     * address said around it joins up in lowercase: "John at the rate Gmail dot com" -> "john@gmail.com". */
+     * address said around it joins up in lowercase: "John at the rate Gmail dot com" -> "john@gmail.com".
+     * A plain "at" does too, the way most people read an address out, but only between a name and a domain
+     * ending in a real top-level domain, so "look at google dot com" stays words before the site:
+     * "jane dot doe at example dot com" -> "jane.doe@example.com". In the name, "underscore", "dash",
+     * "hyphen" and "plus" join their parts too ("jane underscore doe" -> "jane_doe"). */
     fun symbols(text: String, lang: String?): String {
         if (!english(lang) || !text.contains("at", ignoreCase = true)) return text
         val tokens = gluedDomains(tokens(text), text)
@@ -224,27 +228,21 @@ internal object SpokenCleanup {
         while (i < tokens.size) {
             val marker = symbolMarker(tokens, i)
             if (marker == null) { i++; continue }
-            val (end, ambiguous) = marker
+            val (end, kind) = marker
             val next = end + 1
-            if (ambiguous && next < tokens.size && bare(tokens[next].word) == "of") { i = next; continue }
+            if (kind == Marker.Rate && next < tokens.size && bare(tokens[next].word) == "of") { i = next; continue }
             val domain = addressDomain(tokens, next)
-            if (domain != null) {
-                var start = i
-                val local = mutableListOf<String>()
-                if (i - 1 > consumedUntil) {
-                    tokens.getOrNull(i - 1)?.let { localPart(it.word) }?.let { part ->
-                        local += part; start = i - 1
-                        while (start - 2 > consumedUntil && start >= 2 && tokens[start - 1].word.lowercase(Locale.ROOT) == "dot") {
-                            val before = localPart(tokens[start - 2].word) ?: break
-                            local.add(0, before); start -= 2
-                        }
-                    }
-                }
-                val address = (local.joinToString(".") + "@" + domain.first.joinToString(".")).lowercase(Locale.ROOT)
-                edits += Triple(tokens[start].start, tokens[domain.second].end, address + domain.third)
+            val name = if (domain != null) addressName(tokens, i, consumedUntil) else null
+            // A plain "at" is an address only with someone's name before it and a real top-level domain after.
+            val address = domain != null && (kind != Marker.Plain ||
+                (name != null && domain.first.last().lowercase(Locale.ROOT) in topLevelDomains))
+            if (address) {
+                val (local, start) = name ?: ("" to i)
+                val written = (local + "@" + domain!!.first.joinToString(".")).lowercase(Locale.ROOT)
+                edits += Triple(tokens[start].start, tokens[domain.second].end, written + domain.third)
                 consumedUntil = domain.second
                 i = domain.second + 1
-            } else if (!ambiguous && bare(tokens.getOrNull(next)?.word ?: "") != "language") {
+            } else if (kind == Marker.Sign && bare(tokens.getOrNull(next)?.word ?: "") != "language") {
                 val last = tokens[end].word
                 edits += Triple(tokens[i].start, tokens[end].end, "@" + last.takeLastWhile { it in close })
                 consumedUntil = end
@@ -253,6 +251,33 @@ internal object SpokenCleanup {
         }
         return splice(text, edits)
     }
+
+    /** The name said before the marker at [at], with its first token: one word, or words joined by "dot",
+     * "underscore", "dash", "hyphen" or "plus" ("jane dot doe", "j underscore smith"); never a word of
+     * ordinary speech on its own ("email me at", "look at"). */
+    private fun addressName(tokens: List<Token>, at: Int, consumedUntil: Int): Pair<String, Int>? {
+        if (at - 1 <= consumedUntil) return null
+        val last = tokens.getOrNull(at - 1)?.let { localPart(it.word) } ?: return null
+        val parts = StringBuilder(last)
+        var start = at - 1
+        var joined = false
+        while (start - 2 > consumedUntil && start >= 2) {
+            val joiner = nameJoiners[tokens[start - 1].word.lowercase(Locale.ROOT)] ?: break
+            val before = localPart(tokens[start - 2].word) ?: break
+            parts.insert(0, before + joiner); start -= 2; joined = true
+        }
+        if (!joined && last.lowercase(Locale.ROOT) in notNames) return null
+        return parts.toString() to start
+    }
+    private val nameJoiners = mapOf("dot" to ".", "underscore" to "_", "dash" to "-", "hyphen" to "-", "plus" to "+")
+    // Words said before "at" that are speech, not someone's name: "email me at", "find us at", "look at".
+    private val notNames = ("me us you him her them it this that there here is are was were be been am " +
+        "look looking looked find found reach reached meet met email emailed mail mailed write wrote contact " +
+        "online up out in on and or but so just only also now then still all sites site page link him").split(' ').toSet()
+    // Top-level domains a plain "at" may end in: the common generic ones and two-letter country codes.
+    private val topLevelDomains = ("com net org edu gov mil int info biz io co ai app dev me tv us uk ca au nz ie de fr " +
+        "es it nl be ch at se no dk fi pl pt ru jp cn kr in br mx ar za sg hk tw eu xyz online site tech store email " +
+        "cloud blog page").split(' ').toSet()
 
     // Apple's recognizer glued the domain to the marker ("at the rategmail.com"); Whisper small
     // glued "the rate" too ("john at therategmail.com", emulator microphone, Daniel voice).
@@ -278,13 +303,15 @@ internal object SpokenCleanup {
         return labels.size >= 2 && top.length >= 2 && top.all(Char::isLetter) && labels.all(::isLabel)
     }
 
-    private fun symbolMarker(tokens: List<Token>, i: Int): Pair<Int, Boolean>? {
+    private enum class Marker { Sign, Rate, Plain }
+    /** The marker for @ starting at [i]: its last token and which kind it is. */
+    private fun symbolMarker(tokens: List<Token>, i: Int): Pair<Int, Marker>? {
         fun word(offset: Int) = tokens.getOrNull(i + offset)?.word?.lowercase(Locale.ROOT)
-        if (bare(tokens[i].word) == "at-sign") return i to false
+        if (bare(tokens[i].word) == "at-sign") return i to Marker.Sign
         if (word(0) != "at") return null
-        if (word(1)?.let(::bare) == "sign") return i + 1 to false
-        if (word(1) == "the" && word(2)?.let(::bare) == "rate") return i + 2 to true
-        return null
+        if (word(1)?.let(::bare) == "sign") return i + 1 to Marker.Sign
+        if (word(1) == "the" && word(2)?.let(::bare) == "rate") return i + 2 to Marker.Rate
+        return i to Marker.Plain
     }
 
     /** Labels joined by "dot" or "." (at least two, ending in letters), its end, and the marks after it. */
