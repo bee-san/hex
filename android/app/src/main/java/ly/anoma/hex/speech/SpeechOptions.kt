@@ -141,7 +141,9 @@ internal data class SpeechOptions(val style: Style, val spoken: DictationLanguag
                                     * Automatic is chosen with the lab on. One candidate decodes as the lab off does. */
                                    val candidates: List<DictationLanguage> = emptyList(),
                                    /** Labs › Output › Texting shorthand: English Casual dictations get [Shorthand]. */
-                                   val shorthand: Boolean = false) {
+                                   val shorthand: Boolean = false,
+                                   /** Labs › Output › British spelling: English dictations get [BritishSpelling]. */
+                                   val britishSpelling: Boolean = false) {
     /** The languages the standard model may write in, [spoken] first. */
     val languages get() = candidates.ifEmpty { listOf(spoken) }
     /** These options once the decode chose [heard] among [candidates]: the text is formatted and inserted in it, and it
@@ -288,6 +290,10 @@ internal class SpeechPreferences(private val context: Context) {
     var textingShorthand: Boolean
         get() = prefs.getBoolean("textingShorthand", true)
         set(value) { prefs.edit().putBoolean("textingShorthand", value).apply() }
+    // Labs › Output › British spelling, on by default (BritishSpelling); off, English keeps the model's spelling.
+    var britishSpelling: Boolean
+        get() = prefs.getBoolean("britishSpelling", true)
+        set(value) { prefs.edit().putBoolean("britishSpelling", value).apply() }
     /** A dictation's options. [app] is the package of the field the keyboard types into, for Labs › Output › Style for
      * each app; null everywhere else, which keeps the chosen style. */
     fun options(nextEnglish: Boolean?, app: String? = null): SpeechOptions {
@@ -301,6 +307,7 @@ internal class SpeechPreferences(private val context: Context) {
         return SpeechOptions(AppStyles.styleFor(style, app, appStyles), spoken, clean, translated, lowercase, endWithPeriod,
             formatLists, spokenPunctuation,
             vocabulary, fastEnglish, learned, learnFixes, recognitionHints(terms, learned, learnFixes, translated),
-            if (customVocabulary) wordReplacements else emptyList(), candidates, textingShorthand)
+            if (customVocabulary) wordReplacements else emptyList(), candidates, textingShorthand,
+            britishSpelling)
     }
 }

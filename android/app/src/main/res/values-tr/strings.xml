@@ -181,6 +181,8 @@
     <string name="app_styles_detail">Hex klavyesiyle dikte ettiğinizde WhatsApp gibi sohbet uygulamalarında Gündelik, LinkedIn ve Gmail gibi iş uygulamalarında Özenli. Notlar ve Kelimesi kelimesine seçtiğiniz gibi kalır.</string>
     <string name="texting_shorthand">Mesajlaşma kısaltmaları</string>
     <string name="texting_shorthand_detail">Gündelik stilde İngilizce dikte, mesajlaşır gibi yazılır: “by the way” “btw”, “to be honest” “tbh”, “I don’t know” “idk” olur.</string>
+    <string name="british_spelling">İngiliz yazımı</string>
+    <string name="british_spelling_detail">İngilizce dikte İngiliz yazımını kullanır: colour, realise, centre, travelled, mum.</string>
     <string name="letter_symbols">Harf tuşlarında simgeler</string>
     <string name="letter_symbols_detail">Simge yazmak için bir harfi basılı tutun; örneğin ? için m</string>
     <string name="number_row">Rakam satırı</string>
