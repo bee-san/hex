@@ -72,5 +72,5 @@ internal fun transcribe(engine: Engine, pcm: ShortArray, count: Int, abandoned: 
  * terms themselves. */
 internal fun whisperPrompt(vocabulary: List<String>) = vocabulary.takeIf { it.isNotEmpty() }?.joinToString(", ")
 
-/** A dictation shows one note. The 1-minute stop ([recording]) explains words that are missing, so it wins. */
+/** A dictation shows one note. The 30-minute stop ([recording]) explains words that are missing, so it wins. */
 internal fun dictationNote(recording: String?, engine: String?) = recording ?: engine
