@@ -62,7 +62,7 @@ class VoiceOnlyTest {
     }
 
     @Test fun aNoteKeepsTheQuickSettingsSheetOpen() {
-        // The 1-minute stop or low memory explains the copied text: the person closes the sheet.
+        // The 30-minute stop or low memory explains the copied text: the person closes the sheet.
         assertNull(QuickDictation.closeAfterCopyMs(noteShown = true, sdk = 36))
         assertNull(QuickDictation.closeAfterCopyMs(noteShown = true, sdk = 31))
     }

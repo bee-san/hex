@@ -77,6 +77,13 @@ internal const val SILENCED_MS = 1000
 /** Said instead of "No speech heard" when [Silenced] ends a dictation. */
 internal const val MIC_MUTED_NOTE = "The phone muted the microphone"
 
+/** The longest dictation, as on the desktop: a backstop so a microphone left open can't fill the phone's memory. */
+internal const val MAX_RECORDING_MINUTES = 30
+internal const val RECORDING_LIMIT_NOTE = "Stopped at 30 minutes"
+
+/** The recording buffer's next size once [size] samples are full: doubled, never past [max]. */
+internal fun grownCapacity(size: Int, max: Int): Int = minOf(max, maxOf(size * 2, 1))
+
 /** Whether a recording has so far read only exact zeros for [SILENCED_MS], fed its samples in order (leaving out the
  * head Labs › Dictation sounds zeroes itself). Once one sample isn't 0 it never is. */
 internal class Silenced(private val rate: Int = 16_000) {
@@ -112,7 +119,7 @@ internal fun modelAtTick(tick: Long, prepared: Long, prepareLoaded: Boolean, dec
 }
 
 /** The last dictation that reached a speech model, for Labs › Diagnostics: durations only, never what was said or typed.
- * Times are ms after ✓ (after recording stopped when it stopped at 1 minute, [tick] false); [insertedMs] is null
+ * Times are ms after ✓ (after recording stopped when it stopped at 30 minutes, [tick] false); [insertedMs] is null
  * when no text went in. [timings] are whisper.cpp's (Whisper.timings; null when today's model didn't run, since the
  * faster model gives no split), [cpuMs] the process's processor time during the decode (-1: unreadable), [ran] the
  * model that wrote the text, [threads] the threads it ran on (0: not known) and [choice] the language Labs › Automatic
@@ -189,7 +196,7 @@ internal class MicCapture(
     val canStart get() = active == null
 
     /** [field]: the keyboard's number for the field it is spoken in, handed back with the text. [end]: the recording
-     * also stops by itself once the speech ends (null: only ✓ or the 1-minute stop end it). [audio]: the context the
+     * also stops by itself once the speech ends (null: only ✓ or the 30-minute stop end it). [audio]: the context the
      * microphone is opened with, so Android counts it for the app that asked (null: Hex's own). */
     fun start(options: SpeechOptions, field: Int = 0, end: SpeechEnd? = null, audio: Context? = null) {
         if (active != null) return
@@ -373,7 +380,9 @@ internal class MicCapture(
         val block = rate / 25
         val minBuffer = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         check(minBuffer > 0)
-        val pcm = ShortArray(rate * 60)
+        // A minute to start with, grown as the person keeps talking, up to MAX_RECORDING_MINUTES.
+        val maxSamples = rate * 60 * MAX_RECORDING_MINUTES
+        var pcm = ShortArray(rate * 60)
         val audioManager = context.getSystemService(AudioManager::class.java)
         val focusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
             .setAudioAttributes(AudioAttributes.Builder()
@@ -433,7 +442,8 @@ internal class MicCapture(
                 }
             }
             var emptyReads = 0
-            while (!ticket.finish && !ticket.cancelled && !silenced && count < pcm.size) {
+            while (!ticket.finish && !ticket.cancelled && !silenced && count < maxSamples) {
+                if (count == pcm.size) pcm = pcm.copyOf(grownCapacity(pcm.size, maxSamples))
                 val n = record.read(pcm, count, minOf(block, pcm.size - count), AudioRecord.READ_BLOCKING)
                 if (n == 0) {
                     if (++emptyReads <= 10) continue
@@ -507,6 +517,6 @@ internal class MicCapture(
         val padded = maxOf(kept, rate + rate / 10)
         val trimmed = ShortArray(padded)
         pcm.copyInto(trimmed, 0, span.first, span.last + 1)
-        transcribe(ticket, trimmed, padded, if (count == pcm.size) "Stopped at 1 minute" else null)
+        transcribe(ticket, trimmed, padded, if (count >= maxSamples) RECORDING_LIMIT_NOTE else null)
     }
 }
