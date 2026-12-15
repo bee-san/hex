@@ -35,12 +35,23 @@ pub(crate) enum AnnotateAim {
     Window(u32),
 }
 
-/// Whether the picker / unified bar is aiming a screenshot or a recording.
+/// Whether the picker / unified bar is aiming a screenshot, a recording, or
+/// (developer builds) a read of its text.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Purpose {
     Shot,
     Record,
+    /// Read the text in a still area or the whole screen instead of saving the
+    /// picture: macOS developer builds only, offered between Record and Annotate.
+    Text,
+}
+
+/// Whether the bar offers [`Purpose::Text`]: developer builds only, as the
+/// Text shortcut is. The bar is macOS's, so a stable build keeps its Screenshot
+/// and Record bar exactly as it was.
+pub(crate) fn text_enabled() -> bool {
+    crate::dev_build::is_dev_build()
 }
 
 /// A choice or lifecycle signal emitted by the unified capture bar.
@@ -53,6 +64,8 @@ pub(crate) enum BarAction {
     Close,
     Microphone(String),
     SystemAudio(bool),
+    /// The bar's timer toggle changed; `true` when armed for this session.
+    Timer(bool),
     /// One of the bar's Options, chosen.
     Option(RecordOption),
     /// The bar's Options opened or closed, so Escape closes them before the picker.
@@ -155,6 +168,26 @@ pub(crate) struct Bar {
     pub options_open: bool,
     pub over: bool,
     pub act: fn(BarAction),
+    /// The configured delay in seconds for the bar's opt-in timer. Zero hides
+    /// the timer control; presets are 2, 3, 5, or 10.
+    pub timer_seconds: u32,
+    /// Whether this session's timer is armed. Session-local, starts false, and
+    /// stays as set while the bar switches purpose.
+    pub timer_armed: bool,
+}
+
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+impl Bar {
+    /// The purpose the bar shows, its pointer draws, and its Options respect:
+    /// Record only while Annotate is available (a recording needs its controls),
+    /// and Text only in developer builds.
+    pub(super) fn shown_purpose(&self) -> Purpose {
+        match self.purpose {
+            Purpose::Record if !self.annotate => Purpose::Shot,
+            Purpose::Text if !text_enabled() => Purpose::Shot,
+            purpose => purpose,
+        }
+    }
 }
 
 pub(super) const MOVE: Spring = Spring::new(0.065, 0.0);
@@ -183,15 +216,21 @@ impl PickerState {
         mode: Mode,
         screen_label: &'static str,
         bar: Option<Bar>,
+        frozen: Vec<super::FrozenDisplay>,
         tx: &mut rune::Tx,
     ) {
         self.session_id = id;
         self.menu_open = false;
+        self.frozen = frozen;
         self.shared
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .annotate = AnnotateAim::Unresolved;
         self.screen_label = screen_label;
+        let mut bar = bar;
+        if let Some(bar) = &mut bar {
+            bar.timer_armed = false;
+        }
         self.unified = bar;
         self.want = Some(mode);
         // Poll includes placement AND the overlay's show transition. Calling
@@ -261,9 +300,10 @@ impl PickerState {
     /// Whether the bar's Options show: opened, on a bar that's up and aiming a recording.
     pub(super) fn options_open(&self) -> bool {
         self.bar_visible()
-            && self.unified.as_ref().is_some_and(|bar| {
-                bar.options_open && bar.annotate && bar.purpose == Purpose::Record
-            })
+            && self
+                .unified
+                .as_ref()
+                .is_some_and(|bar| bar.options_open && bar.shown_purpose() == Purpose::Record)
     }
 
     /// Opens or closes the bar's Options, and tells the controller.
@@ -281,7 +321,7 @@ impl PickerState {
         if self
             .unified
             .as_ref()
-            .is_some_and(|bar| !(bar.annotate && bar.purpose == Purpose::Record))
+            .is_some_and(|bar| bar.shown_purpose() != Purpose::Record)
         {
             self.set_options_open(false);
         }
@@ -301,13 +341,14 @@ impl super::PickerOverlay {
         id: u64,
         opened: std::time::Instant,
         fast_path: bool,
+        frozen: Vec<super::FrozenDisplay>,
         prepare: impl FnOnce() -> Option<(Mode, &'static str, Option<Bar>)> + Send + 'static,
     ) {
         self.overlay.update(move |s, tx| {
             let Some((mode, screen_label, bar)) = prepare() else {
                 return;
             };
-            s.open_session(id, mode, screen_label, bar, tx);
+            s.open_session(id, mode, screen_label, bar, frozen, tx);
             tracing::info!(target: "hex::screenshots",
                 open_ms = opened.elapsed().as_secs_f64() * 1000.0,
                 fast_path, placed = s.aim.is_some(), "screenshot picker staged");
@@ -323,6 +364,9 @@ impl super::PickerOverlay {
                 return;
             }
             s.want = None;
+            // Commit the close even if another open is queued in this poll.
+            // Otherwise the next session can inherit the old aim and drag.
+            s.follow(tx);
             tx.wake_after(Duration::ZERO);
         });
     }
@@ -414,7 +458,7 @@ impl super::PickerOverlay {
     /// The active picker display's target (`CaptureTarget::Display { at }`),
     /// if a display is staged.
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-    pub(crate) fn display_target(&self) -> Option<crate::capture_host::CaptureTarget> {
+    pub(crate) fn display_target(&self) -> Option<super::PickerDisplay> {
         self.shared
             .lock()
             .unwrap_or_else(|e| e.into_inner())
@@ -649,6 +693,20 @@ fn window_pointer(p: Paint, purpose: Purpose) -> El {
                 .radius(3.5)
                 .fill(p.danger()),
         ),
+        Purpose::Text => {
+            // Three ruled lines, the shortest last, as text reads in a list.
+            let ink = p.text();
+            let mut lines = disc;
+            for (i, w) in [8.0f32, 10.0, 6.0].into_iter().enumerate() {
+                lines = lines.child(
+                    el().absolute(9.0 - w * 0.5, 5.5 + i as f32 * 2.75)
+                        .size(w, 1.5)
+                        .radius(0.75)
+                        .fill(ink),
+                );
+            }
+            lines
+        }
     }
 }
 
@@ -676,7 +734,7 @@ pub(super) fn finish_view(
             })
             .opacity_motion(FADE)
     } else {
-        window_pointer(p, bar_state.purpose)
+        window_pointer(p, bar_state.shown_purpose())
             .live_offset(&s.camera)
             .opacity(if s.scene.on && !over_bar { 1.0 } else { 0.0 })
             .opacity_motion(FADE)

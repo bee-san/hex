@@ -7,6 +7,15 @@ fn main() {
     let version = build_version();
     println!("cargo:rustc-env=HEX_BUILD_VERSION={version}");
     build_commit(&version);
+    // Even --all-features must leave the inspector out of distributed builds.
+    println!("cargo::rustc-check-cfg=cfg(hex_live_knobs)");
+    println!("cargo:rerun-if-env-changed=HEX_BUILD_CHANNEL");
+    if cfg!(feature = "live-knobs")
+        && std::env::var_os("CARGO_CFG_DEBUG_ASSERTIONS").is_some()
+        && std::env::var_os("HEX_BUILD_CHANNEL").is_none()
+    {
+        println!("cargo::rustc-cfg=hex_live_knobs");
+    }
     // `hex_dev_onboarding`: the first run's replay strip, in debug and
     // `HEX_TEST_BUILD=1` builds only.
     println!("cargo::rustc-check-cfg=cfg(hex_dev_onboarding)");
@@ -61,6 +70,8 @@ fn main() {
     assert!(output.status.success(), "xcode-select -p failed");
     let developer_dir = String::from_utf8(output.stdout).expect("Xcode path must be UTF-8");
     compile_swift_bridge("apple_speech", "HEXAppleSpeechBridge", &[], None);
+    compile_swift_bridge("screenshot_ocr", "HEXScreenshotOCRBridge", &[], None);
+    println!("cargo:rustc-link-lib=framework=Vision");
     println!("cargo:rustc-link-lib=framework=AVFAudio");
     println!("cargo:rustc-link-lib=framework=Speech");
     // AVFoundation decodes an imported meeting's audio into a 16 kHz WAV.
@@ -99,6 +110,11 @@ fn main() {
         None,
     );
     println!("cargo:rustc-link-arg=-Wl,-weak_framework,FoundationModels");
+    compile_swift_bridge("translate_apple", "HEXTranslateBridge", &[], None);
+    compile_swift_bridge("translate_speech", "HEXTranslateSpeechBridge", &[], None);
+    println!("cargo:rustc-link-lib=framework=Translation");
+    println!("cargo:rustc-link-lib=framework=NaturalLanguage");
+    println!("cargo:rustc-link-lib=framework=AVFAudio");
     // Labs › Clean up what I say runs Hex's cleanup tagger through Core ML,
     // on the CPU.
     compile_swift_bridge("cleanup_tagger", "HEXCleanupTaggerBridge", &[], None);

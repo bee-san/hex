@@ -35,21 +35,39 @@ pub(super) fn open_record() -> bool {
 /// Stages picker session `id` on the main thread, transitioning `FRONT` from
 /// `PickerAsking` to `PickerReady` at the moment the session configures so keys
 /// and Shift cannot fire against an invisible picker.
-pub(super) fn stage_session(id: u64, opened: std::time::Instant, fast_path: bool) {
+pub(super) fn stage_session(
+    id: u64,
+    opened: std::time::Instant,
+    fast_path: bool,
+    delay: u32,
+    opening: super::freeze::Opening,
+) {
+    let frames = opening.frames();
     let Some(overlays) = super::OVERLAYS.get() else {
         return;
     };
     overlays
         .picker
-        .open_session_with(id, opened, fast_path, move || {
+        .open_session_with(id, opened, fast_path, frames, move || {
             let mut state = super::front();
-            let is_unified = crate::labs::unified_capture();
             let annotate = can_capture();
-            let PermissionOutcome::Allowed(intent) =
-                state.picker_permission(id, true, is_unified, annotate)
-            else {
-                return None;
+            let intent = match state.stage_picker(
+                id,
+                crate::labs::unified_capture(),
+                annotate,
+                delay,
+                opening,
+            ) {
+                PermissionOutcome::Allowed(intent) => intent,
+                PermissionOutcome::Stale => return None,
+                PermissionOutcome::Denied => {
+                    drop(state);
+                    tracing::warn!("could not freeze the screenshot picker displays");
+                    crate::feedback::play(crate::feedback::Tone::Error);
+                    return None;
+                }
             };
+            let is_unified = state.is_unified();
             super::shift::set_dragging(false);
             OPTIONS_OPEN.store(false, Ordering::Release);
             let (bar, screen_label) = if is_unified {
@@ -57,7 +75,7 @@ pub(super) fn stage_session(id: u64, opened: std::time::Instant, fast_path: bool
                 super::shift::arm(super::normalized_flags());
                 (
                     Some(Bar {
-                        purpose: if annotate {
+                        purpose: if annotate || intent.purpose == Purpose::Text {
                             intent.purpose
                         } else {
                             Purpose::Shot
@@ -71,6 +89,8 @@ pub(super) fn stage_session(id: u64, opened: std::time::Instant, fast_path: bool
                         system_audio: settings.record_system_audio,
                         over: false,
                         act,
+                        timer_seconds: delay,
+                        timer_armed: false,
                     }),
                     crate::desktop::i18n::tr("Full screen"),
                 )
@@ -81,7 +101,9 @@ pub(super) fn stage_session(id: u64, opened: std::time::Instant, fast_path: bool
                         Purpose::Record => {
                             crate::desktop::i18n::tr("Full screen · Click to record")
                         }
-                        Purpose::Shot => crate::desktop::i18n::tr("Full screen · Click to capture"),
+                        Purpose::Shot | Purpose::Text => {
+                            crate::desktop::i18n::tr("Full screen · Click to capture")
+                        }
                     },
                 )
             };
@@ -123,7 +145,7 @@ pub(super) fn set_annotate_available(id: u64, available: bool) {
             move || super::front().picker_current(id),
             move |bar| {
                 bar.annotate = available;
-                if !available {
+                if !available && bar.purpose == Purpose::Record {
                     bar.purpose = Purpose::Shot;
                 }
             },
@@ -160,6 +182,7 @@ fn show_scope(id: u64, pick: RecordKind) {
 /// the unified capture bar.
 pub(crate) fn act(action: BarAction) {
     match action {
+        BarAction::Timer(armed) => super::front().arm_timer(armed),
         BarAction::Purpose(purpose) => {
             if purpose == Purpose::Record && !can_capture() {
                 return;
@@ -283,23 +306,27 @@ pub(super) fn capture_full_screen() {
     if super::shift::is_dragging() {
         return;
     }
-    let (purpose, target) = {
+    let (purpose, target, timing, frozen) = {
         let mut state = super::front();
+        let timing = state.timing();
+        let display = super::OVERLAYS
+            .get()
+            .and_then(|o| o.picker.display_target());
+        let target = display
+            .map(|d| d.target)
+            .unwrap_or_else(|| CaptureTarget::Display {
+                at: scrawl_capture::screens::pointer().unwrap_or_default(),
+            });
+        let frozen = state.frozen_pick(target, display);
         let Some((id, purpose)) = state.picker_take_unified() else {
             return;
         };
         super::shift::set_dragging(false);
         dock(None);
-        let target = super::OVERLAYS
-            .get()
-            .and_then(|o| o.picker.display_target());
         super::close_session(id);
-        (purpose, target)
+        (purpose, target, timing, frozen)
     };
-    let target = target.unwrap_or_else(|| CaptureTarget::Display {
-        at: scrawl_capture::screens::pointer().unwrap_or_default(),
-    });
-    super::finish_pick(purpose, target);
+    super::finish_pick(purpose, target, timing, frozen);
 }
 
 /// ⌘⇧6: Annotate. With the unified picker open it hands off on what the picker
@@ -351,7 +378,7 @@ pub(super) fn annotate(from_shift: bool) {
         super::shift::set_dragging(false);
         dock(None);
         let aim = overlays.picker.annotate_aim();
-        overlays.picker.close_session(id);
+        super::close_session(id);
         aim
     };
     match aim {
