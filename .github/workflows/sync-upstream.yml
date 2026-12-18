@@ -1,0 +1,128 @@
+# Keeps this fork's dev up to date with anomalyco/hex's dev, and releases what changed.
+#
+# Every 6 hours it merges upstream dev into dev. A clean merge is pushed, then Hex Personal for Android and for
+# Windows are started for it (a push made with the workflow's own token starts no other workflows, so they are run
+# here, with the same path rules as their push triggers). A merge that conflicts, or one that changes files under
+# .github/workflows (the workflow's own token may not push those), is left alone and an issue labelled
+# upstream-sync says what needs merging by hand. Add a repository secret SYNC_TOKEN (a token with repo and workflow
+# scopes) to let it push workflow changes too.
+name: Sync upstream
+
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: Merge and report, but push nothing
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  actions: write
+  issues: write
+
+concurrency:
+  group: sync-upstream
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      UPSTREAM: anomalyco/hex
+      BRANCH: dev
+      DRY_RUN: ${{ inputs.dry-run || false }}
+      HAS_SYNC_TOKEN: ${{ secrets.SYNC_TOKEN != '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: dev
+          fetch-depth: 0
+          token: ${{ secrets.SYNC_TOKEN || github.token }}
+
+      - name: Merge upstream
+        id: merge
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898299+github-actions[bot]@users.noreply.github.com"
+          git fetch --no-tags "https://github.com/$UPSTREAM.git" "$BRANCH"
+          upstream="$(git rev-parse FETCH_HEAD)"
+          before="$(git rev-parse HEAD)"
+          echo "upstream=$upstream" >> "$GITHUB_OUTPUT"
+          echo "before=$before" >> "$GITHUB_OUTPUT"
+          if git merge-base --is-ancestor "$upstream" HEAD; then
+            echo "Already up to date with $UPSTREAM@${upstream::12}."
+            echo "result=current" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          count="$(git rev-list --count HEAD.."$upstream")"
+          echo "count=$count" >> "$GITHUB_OUTPUT"
+          if ! git merge --no-ff --no-edit -m "Merge upstream $UPSTREAM $BRANCH (${upstream::12})" "$upstream"; then
+            git diff --name-only --diff-filter=U > conflicts.txt
+            git merge --abort
+            echo "result=conflict" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git diff --name-only "$before" HEAD > changed.txt
+          if grep -q '^\.github/workflows/' changed.txt && [ "$HAS_SYNC_TOKEN" != true ]; then
+            grep '^\.github/workflows/' changed.txt > conflicts.txt
+            echo "result=workflows" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # The same path rules as the push triggers of android-personal.yml and windows-personal.yml.
+          android=false; windows=false
+          grep -qE '^(android/|src/dictation/cleanup/|src/dictation/(short_terms|english_casing|screen_vocabulary)\.rs$|\.github/workflows/android-personal\.yml$)' changed.txt && android=true
+          grep -vE '^(android|ios|macos|site|docs|design)/|\.md$|^\.github/workflows/(android-personal|mozc-android|whisper-ja-model|sync-upstream)\.yml$' changed.txt | grep -q . && windows=true
+          echo "android=$android" >> "$GITHUB_OUTPUT"
+          echo "windows=$windows" >> "$GITHUB_OUTPUT"
+          echo "result=merged" >> "$GITHUB_OUTPUT"
+          echo "Merged $count upstream commits; $(wc -l < changed.txt) files changed. Android: $android, Windows: $windows."
+
+      - name: Push and release
+        if: steps.merge.outputs.result == 'merged' && env.DRY_RUN != 'true'
+        env:
+          ANDROID: ${{ steps.merge.outputs.android }}
+          WINDOWS: ${{ steps.merge.outputs.windows }}
+        run: |
+          git push origin "HEAD:$BRANCH"
+          [ "$ANDROID" = true ] && gh workflow run android-personal.yml --repo "$GITHUB_REPOSITORY" --ref "$BRANCH"
+          [ "$WINDOWS" = true ] && gh workflow run windows-personal.yml --repo "$GITHUB_REPOSITORY" --ref "$BRANCH"
+          # Close an earlier "needs a hand" issue now that the fork has caught up.
+          for n in $(gh issue list --repo "$GITHUB_REPOSITORY" --label upstream-sync --state open --json number -q '.[].number'); do
+            gh issue close "$n" --repo "$GITHUB_REPOSITORY" --comment "Synced automatically in $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID."
+          done
+
+      - name: Ask for a hand
+        if: (steps.merge.outputs.result == 'conflict' || steps.merge.outputs.result == 'workflows') && env.DRY_RUN != 'true'
+        env:
+          RESULT: ${{ steps.merge.outputs.result }}
+          UPSTREAM_SHA: ${{ steps.merge.outputs.upstream }}
+          COUNT: ${{ steps.merge.outputs.count }}
+        run: |
+          gh label create upstream-sync --repo "$GITHUB_REPOSITORY" --color FBCA04 \
+            --description "Upstream sync needs a manual merge" 2>/dev/null || true
+          {
+            if [ "$RESULT" = conflict ]; then
+              echo "Merging $COUNT commits from $UPSTREAM \`$BRANCH\` (up to ${UPSTREAM_SHA::12}) conflicts in:"
+            else
+              echo "Merging $COUNT commits from $UPSTREAM \`$BRANCH\` (up to ${UPSTREAM_SHA::12}) changes workflow files, which this"
+              echo "workflow's token can't push (add a SYNC_TOKEN secret with the workflow scope to allow it):"
+            fi
+            echo
+            sed 's/^/- `/; s/$/`/' conflicts.txt
+            echo
+            echo "Merge it by hand: \`git fetch https://github.com/$UPSTREAM.git $BRANCH && git merge FETCH_HEAD\`."
+            echo "Found by $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID."
+          } > body.md
+          existing="$(gh issue list --repo "$GITHUB_REPOSITORY" --label upstream-sync --state open --json number -q '.[0].number')"
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --repo "$GITHUB_REPOSITORY" --body-file body.md
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --label upstream-sync \
+              --title "Upstream sync needs a manual merge" --body-file body.md
+          fi
+          echo "::warning::Upstream sync needs a manual merge ($RESULT)."
