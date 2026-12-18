@@ -280,6 +280,10 @@ pub struct LabsSettings {
     pub k_quant_models: bool,
     /// The picker's All speech models view offers "Only downloaded models" (issue 1018).
     pub picker_downloaded: bool,
+    /// A proxy that asks for a Windows sign-in (Negotiate or NTLM) gets the
+    /// signed-in user's, so model downloads get through (Windows; Labs ›
+    /// Sign in to proxies with Windows, issue 4131).
+    pub windows_proxy_sign_in: bool,
     /// The ISO section key, left of 1, may be a shortcut on its own (Linux
     /// and macOS, issue 1050).
     pub section_key_alone: bool,
@@ -354,9 +358,13 @@ pub struct LabsSettings {
     /// On Wayland, a screen capture asks the desktop for the monitor under the
     /// pointer, and each monitor keeps its own ScreenCast choice (Linux).
     pub annotate_pointer_screen: bool,
-    /// The screenshot shortcut takes an area or a window (macOS); its
-    /// shortcut and folder are `screenshots.*`.
+    /// The capture toolbar opens from a shortcut on macOS; direct capture
+    /// shortcuts, still settings and delivery live under `screenshots.*`.
     pub screenshots: bool,
+    /// Records the screen independently of Annotate and Screenshots, with its
+    /// own shortcut, settings and start/stop flow (macOS, Windows and Linux
+    /// capture builds; Labs › Screen recording).
+    pub screen_recording: bool,
     /// A written Annotate capture copies as one light zip file (macOS,
     /// Linux, and Windows).
     pub copy_capture_zip: bool,
@@ -371,9 +379,13 @@ pub struct LabsSettings {
     /// the call's own audio keeps recording and transcribing (macOS; Labs ›
     /// Mute the microphone while recording).
     pub meeting_microphone_mute: bool,
+    /// A meeting recording can pause from its capsule: both tracks go silent
+    /// in place until Resume, so the meeting keeps one transcript (macOS;
+    /// Labs › Pause meeting recordings, issue 4161).
+    pub meeting_pause: bool,
     /// While a meeting records, a dictation's capture leaves the microphone
-    /// out of the meeting's track; the call's audio keeps recording (macOS;
-    /// Labs › Leave dictation out of meetings, issue 4036).
+    /// out of the meeting's track; the call's audio keeps recording (macOS and
+    /// Windows; Labs › Leave dictation out of meetings, issues 4036 and 4106).
     pub meeting_exclude_dictation: bool,
     /// Hide the elapsed-time timer beside Hex's icon in the menu bar while a
     /// meeting records; the recording icon and the timer inside the menu stay
@@ -471,6 +483,9 @@ pub struct LabsSettings {
     /// Labs › Translate: hold `translate_hotkey` to translate a dictation
     /// into `translate_target` (macOS, with Translate available).
     pub translate: bool,
+    /// A dictation reads text from the focused window screenshot with local
+    /// OCR and adds it as dictation context (every OS; Labs › Read text from screen).
+    pub local_ocr: bool,
     /// The languages Labs › Only my languages limits Auto to, as language
     /// codes, for every model; each model reads the ones it supports, and
     /// none of them leaves Auto as it was.
@@ -779,6 +794,7 @@ impl Default for LabsSettings {
             model_in_place: false,
             k_quant_models: false,
             picker_downloaded: false,
+            windows_proxy_sign_in: false,
             section_key_alone: false,
             microphone_key: false,
             keep_recordings: false,
@@ -816,6 +832,7 @@ impl Default for LabsSettings {
             new_settings_window_icons: SettingsRowsIcons::All,
             new_settings_window_agents_done: false,
             translate: false,
+            local_ocr: false,
             auto_languages: Vec::new(),
             annotate_agent_tools: false,
             annotate_agent_install: false,
@@ -851,10 +868,12 @@ impl Default for LabsSettings {
             gnome_annotate: false,
             annotate_pointer_screen: false,
             screenshots: false,
+            screen_recording: false,
             copy_capture_zip: false,
             stop_any_call_recording: false,
             meeting_api_status: false,
             meeting_microphone_mute: false,
+            meeting_pause: false,
             meeting_exclude_dictation: false,
             hide_meeting_menu_bar_timer: false,
             meet_app_speaker_names: false,

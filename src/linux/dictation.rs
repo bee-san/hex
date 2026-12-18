@@ -268,6 +268,7 @@ pub(crate) fn run(
                     audio_ms = job.audio_ms,
                     "transcribed Linux dictation"
                 );
+                let ocr_prompt = transcribed.ocr_prompt;
                 use crate::dictation::modes::output::{
                     EMPTY_TRANSCRIPT_ERROR, InsertPlan, InsertResult, OutputTarget,
                     PreparedTranscript, prepare_transcript,
@@ -336,6 +337,7 @@ pub(crate) fn run(
                 context.heard_language = transcribed.language;
                 output_settings.deliver(
                     text,
+                    ocr_prompt,
                     target,
                     &job.language,
                     (!target.is_print()).then_some(&mut insert as output::Insert<'_>),
@@ -429,6 +431,7 @@ pub(crate) fn run(
     // without processing, or Labs › Terminal paste).
     let mut recording_flavour = crate::dictation::DictationFlavour::Normal;
     let mut recording_by_shortcut = false;
+    let mut recording_ocr: Option<crate::dictation::ocr_capture::OcrCapture> = None;
     // Labs › Stop phrase: this capture's detector, fresh for every capture.
     let mut stop_phrase = crate::dictation::stop_phrase::Detector::new();
     let mut pending = 0_usize;
@@ -641,6 +644,7 @@ pub(crate) fn run(
             let Finishing {
                 release,
                 context,
+                ocr,
                 print,
                 flavour,
                 by_shortcut,
@@ -660,6 +664,7 @@ pub(crate) fn run(
                 by_shortcut,
                 &mut active_typing,
                 context,
+                ocr,
                 stop_phrase,
             )?;
             if silent
@@ -799,6 +804,8 @@ pub(crate) fn run(
                     crate::dictation::cleanup::prepare();
                     recording_flavour = flavour;
                     recording_by_shortcut = !command;
+                    recording_ocr =
+                        Some(crate::dictation::ocr_capture::OcrCapture::start_for_capture());
                     // Labs › Stop phrase: a new capture listens for the phrase
                     // from its own words.
                     stop_phrase = crate::dictation::stop_phrase::Detector::new();
@@ -859,6 +866,7 @@ pub(crate) fn run(
                     }
                     start_pending = false;
                     pending_pressed = None;
+                    recording_ocr = None;
                     typing::cancel(&mut active_typing);
                     if let Some(print) = print.take() {
                         print.send(PrintedTranscript::NoSpeech);
@@ -877,7 +885,7 @@ pub(crate) fn run(
                 }
                 HotkeyEvent::Finish if capture.is_recording() => {
                     let released_at = clock.at(Instant::now()).unwrap_or(CaptureInstant::ZERO);
-                    finishing = Some(enter_finishing(
+                    let mut finished = enter_finishing(
                         &mut capture,
                         &settings,
                         &suppressor,
@@ -886,7 +894,9 @@ pub(crate) fn run(
                         recording_by_shortcut,
                         print.take(),
                         finish_phrase,
-                    ));
+                    );
+                    finished.ocr = recording_ocr.take().unwrap_or_default();
+                    finishing = Some(finished);
                 }
                 // One key: a tap starts and stops; held while recording, it
                 // draws until it comes up.
@@ -935,7 +945,13 @@ pub(crate) fn run(
                 HotkeyEvent::Meeting => {
                     crate::meeting::toggle_from_shortcut();
                 }
+                HotkeyEvent::ScreenRecording => {
+                    if crate::app_settings::screen_recording_on() {
+                        let _ = crate::capture_host::toggle_screen_recording();
+                    }
+                }
                 HotkeyEvent::Cancel if capture.is_recording() => {
+                    recording_ocr = None;
                     capture.cancel();
                     typing::cancel(&mut active_typing);
                     feedback::retract_start();
@@ -1075,6 +1091,7 @@ pub(crate) fn run(
                         suppressor.restore();
                         service.lost(MICROPHONE_LOST);
                     } else if capture.is_recording() && finishing.is_none() {
+                        recording_ocr = None;
                         capture.cancel();
                         typing::cancel(&mut active_typing);
                         feedback::retract_start();
@@ -1182,7 +1199,7 @@ pub(crate) fn run(
                         }
                     });
                     if let Some(rel) = pending_release.take() {
-                        finishing = Some(enter_finishing(
+                        let mut finished = enter_finishing(
                             &mut capture,
                             &settings,
                             &suppressor,
@@ -1191,7 +1208,9 @@ pub(crate) fn run(
                             recording_by_shortcut,
                             rel.print,
                             rel.stop_phrase,
-                        ));
+                        );
+                        finished.ocr = recording_ocr.take().unwrap_or_default();
+                        finishing = Some(finished);
                     }
                 }
                 last_captured_through = Some(captured_through);
@@ -1257,6 +1276,7 @@ pub(crate) fn run(
                 if discard_pending {
                     start_pending = false;
                     pending_pressed = None;
+                    recording_ocr = None;
                     if let Some(rel) = pending_release.take()
                         && let Some(print) = rel.print
                     {
@@ -1295,6 +1315,7 @@ pub(crate) fn run(
                         let reads_page =
                             crate::dictation::modes::uses_page(&settings.dictation_processing)
                                 || settings.labs.voice_prompt;
+                        recording_ocr = None;
                         let salvaged = match captured_through {
                             Some(through) => salvage_capture(
                                 &mut capture,
@@ -1572,6 +1593,7 @@ mod tests {
             false,
             &mut None,
             Default::default(),
+            Default::default(),
             None,
         )
         .unwrap();
@@ -1724,6 +1746,7 @@ mod tests {
             false,
             &mut None,
             Default::default(),
+            Default::default(),
             None,
         )
         .unwrap();
@@ -1843,6 +1866,7 @@ mod tests {
             false,
             &mut None,
             Default::default(),
+            Default::default(),
             None,
         )
         .unwrap();
@@ -1880,6 +1904,7 @@ mod tests {
             crate::dictation::DictationFlavour::Normal,
             false,
             &mut None,
+            Default::default(),
             Default::default(),
             None,
         )
@@ -1958,6 +1983,38 @@ mod tests {
     }
 
     #[test]
+    fn screen_recording_is_registered_only_while_its_lab_is_on() {
+        use crate::app_settings::{HotkeyBinding, ScreenshotSettings};
+        let binding = HotkeyBinding::screenshot_record_default();
+        let mut settings = AppSettings {
+            screenshots: ScreenshotSettings {
+                record_hotkey: Some(binding.clone()),
+                ..ScreenshotSettings::default()
+            },
+            ..AppSettings::default()
+        };
+        settings.labs.screen_recording = false;
+        settings.labs.screenshots = true;
+        settings.capture.enabled = true;
+        assert!(
+            shortcuts(&settings).1.screen_recording.is_none(),
+            "the lab off registers nothing, even with Annotate and Screenshots on"
+        );
+
+        // Independent of Annotate and Labs › Screenshots.
+        settings.labs.screen_recording = true;
+        settings.labs.screenshots = false;
+        settings.capture.enabled = false;
+        assert_eq!(
+            shortcuts(&settings).1.screen_recording,
+            Some(LinuxHotkey::from(&binding))
+        );
+
+        settings.labs.screen_recording = false;
+        assert!(shortcuts(&settings).1.screen_recording.is_none());
+    }
+
+    #[test]
     fn cancelled_capture_keeps_pending_output_visible() {
         assert_eq!(active_state(true, 2), VoiceState::Dictating);
         assert_eq!(active_state(false, 2), VoiceState::Transcribing);
@@ -1978,6 +2035,7 @@ mod tests {
 
         let result = output.deliver(
             text.to_string(),
+            None,
             OutputTarget::Paste,
             "en",
             Some(&mut paste),

@@ -76,6 +76,7 @@ pub(super) fn row_key(lab: super::Lab) -> &'static str {
         Feature::GnomeAnnotate => "lab-gnome-annotate",
         Feature::AnnotatePointerScreen => "lab-annotate-pointer-screen",
         Feature::Screenshots => "lab-screenshots",
+        Feature::ScreenRecording => "lab-screen-recording",
         Feature::AnnotateReplay => "lab-annotate-replay",
         Feature::CopyCaptureZip => "lab-copy-capture-zip",
         Feature::AnnotateAgentTools => "lab-annotate-agent-tools",
@@ -137,6 +138,9 @@ pub(super) fn row_key(lab: super::Lab) -> &'static str {
         Feature::NewSettingsWindow => "lab-new-settings-window",
         Feature::ToggleStopImmediately => "lab-toggle-stop-immediately",
         Feature::MeetingExcludeDictation => "lab-meeting-exclude-dictation",
+        Feature::MeetingPause => "lab-meeting-pause",
         Feature::Translate => "lab-translate",
+        Feature::WindowsProxySignIn => "lab-windows-proxy-sign-in",
+        Feature::LocalOcr => "lab-local-ocr",
     }
 }
