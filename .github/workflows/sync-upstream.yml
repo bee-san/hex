@@ -76,7 +76,7 @@ jobs:
           # The same path rules as the push triggers of android-personal.yml and windows-personal.yml.
           android=false; windows=false
           grep -qE '^(android/|src/dictation/cleanup/|src/dictation/(short_terms|english_casing|screen_vocabulary)\.rs$|\.github/workflows/android-personal\.yml$)' changed.txt && android=true
-          grep -vE '^(android|ios|macos|site|docs|design)/|\.md$|^\.github/workflows/(android-personal|mozc-android|whisper-ja-model)\.yml$' changed.txt | grep -q . && windows=true
+          grep -vE '^(android|ios|macos|site|docs|design)/|\.md$|^\.github/workflows/(android-personal|mozc-android|whisper-ja-model|sync-upstream)\.yml$' changed.txt | grep -q . && windows=true
           echo "android=$android" >> "$GITHUB_OUTPUT"
           echo "windows=$windows" >> "$GITHUB_OUTPUT"
           echo "result=merged" >> "$GITHUB_OUTPUT"

@@ -22,6 +22,7 @@ on:
       - ".github/workflows/android-personal.yml"
       - ".github/workflows/mozc-android.yml"
       - ".github/workflows/whisper-ja-model.yml"
+      - ".github/workflows/sync-upstream.yml"
 
 permissions:
   contents: read
