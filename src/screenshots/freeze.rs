@@ -109,7 +109,20 @@ fn bounded(
     }
 }
 
-pub(super) fn open(id: u64, ready: impl FnOnce(Opening) + Copy + Send + 'static) {
+fn still_options(
+    exclude: capture_core::Exclusions,
+    hide_desktop_icons: bool,
+) -> capture_core::ScreenshotOptions {
+    capture_core::ScreenshotOptions::new(exclude)
+        .with_cursor(false)
+        .with_hide_desktop_icons(hide_desktop_icons)
+}
+
+pub(super) fn open(
+    id: u64,
+    hide_desktop_icons: bool,
+    ready: impl FnOnce(Opening) + Copy + Send + 'static,
+) {
     let deadline = std::time::Instant::now() + OPEN_BUDGET;
     let spawned = std::thread::Builder::new()
         .name("hex-screenshot-freeze".into())
@@ -126,15 +139,12 @@ pub(super) fn open(id: u64, ready: impl FnOnce(Opening) + Copy + Send + 'static)
                     .find_map(|s| s.try_lock().ok())
                     .ok_or_else(|| anyhow::anyhow!("display captures still pending"))?;
                 let displays = scrawl_capture::screens::displays();
-                let exclusions = super::take::exclusions();
+                let options = still_options(super::take::exclusions(), hide_desktop_icons);
+                // One snapshot and one opt-in predicate for every frozen display.
+                let session = capture_core::ScreenshotSession::open()?;
                 capture_displays(&displays, |display| {
                     anyhow::ensure!(super::front().picker_waiting(id), "picker closed");
-                    Ok(capture_core::screenshot_with(
-                        &capture_core::Source::Display(display),
-                        &exclusions,
-                        None,
-                        false,
-                    )?)
+                    Ok(session.capture(&capture_core::Source::Display(display), &options)?)
                 })
             });
             if super::front().picker_waiting(id) {
@@ -187,14 +197,25 @@ fn crop_pixels(
     if !sx.is_finite() || !sy.is_finite() || sx <= 0.0 || sy <= 0.0 {
         return None;
     }
-    let edge = |v: f64, scale: f64, limit: f64| (v * scale).round().clamp(0.0, limit) as u32;
-    let x0 = edge(x - dx, sx, image_w);
-    let y0 = edge(y - dy, sy, image_h);
-    let x1 = edge(x + width - dx, sx, image_w);
-    let y1 = edge(y + height - dy, sy, image_h);
-    if x1 <= x0 || y1 <= y0 {
-        return None;
-    }
+    // A positive selection inside the display keeps at least one pixel.
+    let span = |start: f64, len: f64, origin: f64, scale: f64, limit: u32| -> Option<(u32, u32)> {
+        let lo = (start - origin) * scale;
+        let hi = (start + len - origin) * scale;
+        let pixels = f64::from(limit);
+        if hi <= 0.0 || lo >= pixels {
+            return None;
+        }
+        let edge = |v: f64| v.round().clamp(0.0, pixels) as u32;
+        let (mut first, mut end) = (edge(lo), edge(hi));
+        if end <= first {
+            let pixel = lo.floor().clamp(0.0, f64::from(limit.saturating_sub(1))) as u32;
+            first = pixel;
+            end = pixel + 1;
+        }
+        Some((first, end))
+    };
+    let (x0, x1) = span(x, width, dx, sx, w)?;
+    let (y0, y1) = span(y, height, dy, sy, h)?;
     let stride = w as usize * 4;
     let row_len = (x1 - x0) as usize * 4;
     let mut rgba = Vec::with_capacity(row_len * (y1 - y0) as usize);
@@ -221,6 +242,20 @@ mod tests {
             scale: 2.0,
             safe_top: 0.0,
         }
+    }
+
+    #[test]
+    fn frozen_displays_share_the_opt_in_icon_exclusion() {
+        let excluded = capture_core::Exclusions {
+            windows: vec![7],
+            apps: Vec::new(),
+        };
+        let hidden = still_options(excluded.clone(), true);
+        assert!(hidden.hide_desktop_icons);
+        assert!(!hidden.cursor);
+        assert_eq!(hidden.long_edge, None);
+        assert_eq!(hidden.exclude, excluded);
+        assert!(!still_options(capture_core::Exclusions::default(), false).hide_desktop_icons);
     }
 
     #[test]
@@ -357,7 +392,13 @@ mod tests {
         let info = reader.next_frame(&mut decoded).unwrap();
         assert_eq!((info.width, info.height), (1280, 720));
         assert_eq!(reader.info().pixel_dims.unwrap().xppu, 5669);
-        assert!(decoded.chunks_exact(4).all(|px| px == [0, 255, 0, 255]));
+        assert!(
+            decoded
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .all(|px| px == &[0, 255, 0, 255])
+        );
         let mut events = events.lock().unwrap();
         events.push("export");
         // Only capture completions can legitimately arrive in either order.
@@ -530,6 +571,25 @@ mod tests {
         assert_eq!((cut.width, cut.height), (3, 1));
         assert_eq!(pixel(&cut, 0, 0), [2, 1, 3, 255]);
         assert_eq!(cut.rgba, image.rgba[40..52]);
+    }
+
+    #[test]
+    fn tiny_positive_area_limits_crop_to_at_least_one_pixel() {
+        let image = image(8, 4);
+        let cut = crop(&image, [0.0, 0.0, 4.0, 2.0], [1.0, 0.5, 0.1, 0.1]).unwrap();
+        assert_eq!((cut.width, cut.height), (1, 1));
+        assert_eq!(pixel(&cut, 0, 0), [2, 1, 3, 255]);
+        let edge = crop(&image, [0.0, 0.0, 4.0, 2.0], [3.95, 1.95, 0.05, 0.05]).unwrap();
+        assert_eq!((edge.width, edge.height), (1, 1));
+        assert_eq!(pixel(&edge, 0, 0), [7, 3, 10, 255]);
+        assert_eq!(
+            crop(&image, [0.0, 0.0, 4.0, 2.0], [1.0, 1.0, 0.0, 1.0]),
+            None
+        );
+        assert_eq!(
+            crop(&image, [0.0, 0.0, 4.0, 2.0], [4.0, 0.0, 1.0, 1.0]),
+            None
+        );
     }
 
     #[test]
