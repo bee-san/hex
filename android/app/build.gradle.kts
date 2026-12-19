@@ -144,11 +144,11 @@ val personalKey = Properties().apply {
 // commit it builds, which only grows. A local build without it is build 1 and updates to any published one.
 val previewBuild = providers.gradleProperty("hexPreviewBuild").orNull?.toInt() ?: 1
 val previewChannel = providers.gradleProperty("hexPreviewChannel").orNull
+    ?: "https://raw.githubusercontent.com/anomalyco/hex/android-preview/latest.json"
 // Where the personal build looks for updates: latest.json on this fork's android-personal branch (the android-personal
 // workflow publishes it and passes its own repository).
 val personalChannel = providers.gradleProperty("hexPersonalChannel").orNull
     ?: "https://raw.githubusercontent.com/bee-san/hex/android-personal/latest.json"
-    ?: "https://raw.githubusercontent.com/anomalyco/hex/android-preview/latest.json"
 // Send feedback's Bellhop report key (gradle.properties, or -PhexFeedbackKey=…): publishable, it can only send feedback
 // to Hex's inbox, and kept out of the source so it can be rotated. Empty: the build has no Send feedback.
 val feedbackKey = providers.gradleProperty("hexFeedbackKey").orNull?.trim().orEmpty()
