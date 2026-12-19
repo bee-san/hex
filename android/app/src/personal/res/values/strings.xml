@@ -1,4 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- This fork's personal build, named apart from the Play app and Hex Preview where both may be installed. -->
 <resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="app_name" translatable="false">Hex Personal</string>
+    <string name="setup_keyboard">Hex Personal keyboard</string>
+    <string name="setup_keyboard_enabled">Choose Hex Personal in the list</string>
+    <string name="setup_choose_hex">Choose Hex Personal keyboard</string>
+    <string name="keyboard_hint_microphone">Allow the microphone in Hex Personal</string>
     <!-- Hex Personal only: the updater shared with Hex Preview (src/preview/java), reading this fork's android-personal channel. -->
     <string name="settings_privacy_updates">To find updates, Hex Personal asks GitHub for its latest version when you open it and at most once a day from the keyboard. That request carries nothing about you or what you type, though GitHub sees your internet address, as with any website. Turn it off with Check for updates automatically.</string>
     <string name="updates_available">Hex Personal %1$s (build %2$d) is available</string>
