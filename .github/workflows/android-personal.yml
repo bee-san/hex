@@ -5,6 +5,10 @@
 # repository secrets HEX_PERSONAL_KEYSTORE (the keystore, base64) and HEX_PERSONAL_KEYSTORE_PASSWORD (its password,
 # also the key's; alias "personal"), every release is signed with that key and installs over the last. Without them a
 # key is made for the run, and its release says so: that APK can't be updated by a later one without uninstalling it.
+#
+# The app updates itself from this fork: after each release signed with the kept key, the release job points the
+# `android-personal` branch's latest.json at it, and the app (Hex Preview's updater, src/preview) reads that file
+# when it opens and once a day from the keyboard. Releases signed with a one-off key are never announced.
 name: Hex Personal for Android
 
 on:
@@ -71,7 +75,8 @@ jobs:
         run: |
           set -o pipefail  # so a failed build fails the `if`, not `tee`'s success
           for attempt in 1 2 3; do
-            if ./gradlew --no-daemon assemblePersonal -PhexPersonalBuild=${{ github.run_number }} 2>&1 | tee build.log; then
+            if ./gradlew --no-daemon assemblePersonal -PhexPersonalBuild=${{ github.run_number }} \
+              -PhexPersonalChannel=https://raw.githubusercontent.com/${{ github.repository }}/android-personal/latest.json 2>&1 | tee build.log; then
               exit 0
             fi
             if [ "$attempt" = 3 ] || ! grep -q "Could not resolve\|Could not GET\|Could not download" build.log; then
@@ -153,3 +158,44 @@ jobs:
           } > notes.md
           gh release create "$tag" "$APK" "$APK.sha256" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "Hex Personal $VERSION (build ${{ github.run_number }})" --notes-file notes.md
+
+      # The app's update channel: a branch holding only latest.json. Only a release signed with the kept key is
+      # announced, since the app couldn't install any other over the last.
+      - name: Announce to the app
+        if: env.SIGNED_WITH == 'kept'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          tag="hex-personal-$VERSION-r${{ github.run_number }}"
+          repo="$GITHUB_REPOSITORY"
+          python3 - <<EOF
+          import json, hashlib, os, datetime
+          apk = os.environ["APK"]
+          data = open(apk, "rb").read()
+          json.dump({
+              "versionCode": 1000 + ${{ github.run_number }},
+              "versionName": "$VERSION-personal",
+              "version": "$VERSION",
+              "minSdk": 31,
+              "published": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+              "notes": ["Build ${{ github.run_number }}, from ${GITHUB_SHA::12}."],
+              "apk": {"url": f"https://github.com/$repo/releases/download/$tag/{apk}",
+                      "size": len(data), "sha256": hashlib.sha256(data).hexdigest()},
+          }, open("latest.json", "w"), indent=2)
+          EOF
+          cat latest.json
+          url="https://x-access-token:${GH_TOKEN}@github.com/${repo}.git"
+          if git ls-remote --exit-code --heads "$url" android-personal > /dev/null; then
+            git clone --quiet --depth 1 --branch android-personal "$url" channel
+          else
+            git init --quiet channel && git -C channel checkout --quiet --orphan android-personal
+            git -C channel remote add origin "$url"
+          fi
+          cp latest.json channel/latest.json
+          cd channel
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add latest.json
+          git commit --quiet -m "Hex Personal $VERSION build ${{ github.run_number }}"
+          git push --quiet origin android-personal

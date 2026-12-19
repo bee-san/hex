@@ -144,6 +144,10 @@ val personalKey = Properties().apply {
 // commit it builds, which only grows. A local build without it is build 1 and updates to any published one.
 val previewBuild = providers.gradleProperty("hexPreviewBuild").orNull?.toInt() ?: 1
 val previewChannel = providers.gradleProperty("hexPreviewChannel").orNull
+// Where the personal build looks for updates: latest.json on this fork's android-personal branch (the android-personal
+// workflow publishes it and passes its own repository).
+val personalChannel = providers.gradleProperty("hexPersonalChannel").orNull
+    ?: "https://raw.githubusercontent.com/bee-san/hex/android-personal/latest.json"
     ?: "https://raw.githubusercontent.com/anomalyco/hex/android-preview/latest.json"
 // Send feedback's Bellhop report key (gradle.properties, or -PhexFeedbackKey=…): publishable, it can only send feedback
 // to Hex's inbox, and kept out of the source so it can be rotated. Empty: the build has no Send feedback.
@@ -214,14 +218,15 @@ android {
             resValue("string", "update_channel", previewChannel)
             buildConfigField("boolean", "DIAGNOSTICS", "true")
         }
-        // This fork's personal build: the release build beside the Play app and Hex Preview, with no updater; a new
-        // one comes from the fork's GitHub releases.
+        // This fork's personal build: the release build beside the Play app and Hex Preview, with Hex Preview's updater
+        // (src/preview) pointed at this fork's releases.
         create("personal") {
             initWith(getByName("release"))
             applicationIdSuffix = ".personal"
             // ggml's Armv8.6 kernels (dot product, int8 matrix multiply, fp16), for the Snapdragon 8 Gen 3 this is for.
             externalNativeBuild.cmake.arguments += "-DHEX_ARM_ARCH=armv8.2-a+dotprod+i8mm+fp16"
             versionNameSuffix = "-personal"
+            resValue("string", "update_channel", personalChannel)
             // Unsigned without the key: the android-personal workflow builds with no secrets and signs in its release job.
             signingConfig = signingConfigs.getByName("personal").takeIf { personalKey.getProperty("storeFile") != null }
             matchingFallbacks += "release"
@@ -230,7 +235,7 @@ android {
     }
     sourceSets["debug"].java.srcDir("src/play/java")
     sourceSets["release"].java.srcDir("src/play/java")
-    sourceSets["personal"].java.srcDir("src/play/java")
+    sourceSets["personal"].java.srcDir("src/preview/java")
     sourceSets["personal"].assets.srcDir("src/diagnostics/assets")
     // Labs › Diagnostics' speed-test clip ships only where the page does.
     sourceSets["debug"].assets.srcDir("src/diagnostics/assets")
