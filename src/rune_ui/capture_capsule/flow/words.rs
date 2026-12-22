@@ -1,6 +1,7 @@
 //! The capsule's words for what happened, and host errors as a person
 //! would say them.
 use super::short;
+use crate::desktop::agent_api::named;
 use crate::desktop::i18n::{tr, tr_fill};
 
 /// Name the finished item and what happened to it (it can also be a ZIP).
@@ -8,7 +9,7 @@ pub(crate) fn annotation() -> &'static str {
     tr("Annotation copied")
 }
 pub(super) fn not_running() -> &'static str {
-    tr("OpenCode isn't running")
+    named(tr("OpenCode isn't running"))
 }
 
 pub(super) fn already_sent_to(to: &str) -> String {
@@ -29,7 +30,7 @@ pub(super) fn plain_reason(error: &str) -> Option<String> {
         return Some(not_running().into());
     }
     if lower.contains("didn't answer in time") || lower.contains("timed out") {
-        return Some(tr("OpenCode didn't answer").into());
+        return Some(named(tr("OpenCode didn't answer")).into());
     }
     let cause = line.rsplit(": ").next().unwrap_or(line).trim();
     let technical = ["/", "\\", "://", "os error", "error:", "{", "0x"]

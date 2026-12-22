@@ -17,6 +17,7 @@ use super::controls::{ButtonKind, Paint, button, setting_row};
 use super::modes::Selection;
 use super::{Menu, Ui};
 use crate::app_settings::AppSettings;
+use crate::desktop::agent_api::{key_fits, named};
 use crate::desktop::i18n::tr;
 use crate::desktop::opencode_catalog::{
     ModelCatalogState, ModelDefault, OPENCODE_RETRY_INTERVAL, OpenCodeFeature, model_presentation,
@@ -214,7 +215,17 @@ impl Models {
     }
 }
 
+/// The saved model and variant, unset when they belong to the backend not in
+/// use (OpenCode or the agent API).
 fn selected(settings: &AppSettings, target: Target) -> (Option<&str>, Option<&str>) {
+    let (model, variant) = saved(settings, target);
+    if model.is_some_and(|model| !key_fits(model)) {
+        return (None, None);
+    }
+    (model, variant)
+}
+
+fn saved(settings: &AppSettings, target: Target) -> (Option<&str>, Option<&str>) {
     match target {
         Target::Mode(selection) => {
             let Some(mode) = super::modes::mode(settings, selection) else {
@@ -305,7 +316,7 @@ pub(super) fn rows(ui: &Ui, p: Paint, target: Target, layer: &mut Vec<El>) -> Ve
     let field_label = if meeting {
         tr("Summary model")
     } else {
-        tr("OpenCode model")
+        named(tr("OpenCode model"))
     };
     let c = &p.k.c;
     let mut field = row()
@@ -346,7 +357,7 @@ pub(super) fn rows(ui: &Ui, p: Paint, target: Target, layer: &mut Vec<El>) -> Ve
                 .build(p.k)
             })),
         None if meeting => field.child(
-            text(tr(SUMMARY_AUTOMATIC))
+            text(named(tr(SUMMARY_AUTOMATIC)))
                 .key("name")
                 .font(p.k.ty.ui_medium)
                 .color(p.text())
@@ -398,7 +409,7 @@ pub(super) fn rows(ui: &Ui, p: Paint, target: Target, layer: &mut Vec<El>) -> Ve
     let mut rows = vec![setting_row(
         p,
         "opencode-model",
-        tr("OpenCode model"),
+        named(tr("OpenCode model")),
         None,
         control,
     )];
@@ -444,7 +455,7 @@ fn default_entry_label(catalog: &ModelCatalog) -> &'static str {
     if catalog.automatic_default() {
         tr("Automatic")
     } else {
-        tr("Use OpenCode default")
+        named(tr("Use OpenCode default"))
     }
 }
 
@@ -458,7 +469,7 @@ fn model_picker(ui: &Ui, p: Paint, target: Target, field: El, layer: &mut Vec<El
     if let Some(catalog) = catalog {
         if target == Target::MeetingSummary {
             keys.push(None);
-            options.push(ComboboxOption::new("0", tr(SUMMARY_AUTOMATIC)));
+            options.push(ComboboxOption::new("0", named(tr(SUMMARY_AUTOMATIC))));
         } else if let Some(name) = &catalog.default_name {
             keys.push(None);
             let mut option = ComboboxOption::new("0", default_entry_label(catalog));
@@ -522,7 +533,7 @@ pub(super) fn unavailable(ui: &Ui, p: Paint, feature: OpenCodeFeature) -> Option
         actions = actions.child(button(
             p,
             "open-opencode-setup",
-            tr("Open OpenCode setup"),
+            named(tr("Open OpenCode setup")),
             ButtonKind::Secondary,
             |_: &mut Ui, _| open_opencode_docs(),
         ));

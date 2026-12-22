@@ -60,6 +60,26 @@ pub const CAPTURE_KEYS: &[Key] = &[
         "The `opencode` command on `capture.routing.agent_host`; none uses direct HTTP over SSH (falling back to `opencode`)",
     ),
     key(
+        "capture.routing.agent_backend",
+        Kind::Choice(&["opencode", "openai"]),
+        "What answers rewrites, meeting notes, and captures: OpenCode, or any OpenAI-compatible API (docs/agent-backends.md)",
+    ),
+    optional(
+        "capture.routing.agent_api_base_url",
+        Kind::Text,
+        "The OpenAI-compatible API's base URL, such as http://localhost:11434/v1, for the openai agent backend",
+    ),
+    optional(
+        "capture.routing.agent_api_key_env",
+        Kind::Text,
+        "The environment variable holding that API's key; none uses the key `hex agent key` saved",
+    ),
+    optional(
+        "capture.routing.agent_model",
+        Kind::Text,
+        "The model that API is asked for when nothing names another; none uses the only one it lists",
+    ),
+    key(
         "capture.show_overlays_in_recordings",
         Kind::Bool,
         "Let screen recordings, captures included, show Hex's capsules, ink, and HUD (for demos)",

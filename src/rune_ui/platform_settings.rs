@@ -24,6 +24,7 @@ use crate::app_settings::{
 };
 use crate::audio::hex_microphone::DriverActionState;
 use crate::calendar::{CalendarAccess, CallProvider};
+use crate::desktop::agent_api::named;
 use crate::desktop::i18n::{tr, tr_fill, tr_named};
 use crate::desktop::onboarding::{PermissionAction, PermissionKind, PermissionWarning};
 use crate::labs::Feature;
@@ -345,14 +346,15 @@ fn summaries_rows(ui: &Ui, p: Paint, layer: &mut Vec<El>) -> Vec<CardRow> {
             MeetingSummaries::Off => (tr("No titles or summaries"), p.muted()),
             MeetingSummaries::Mac if notes.is_available() => (notes_description(notes), p.muted()),
             MeetingSummaries::Mac => (notes_description(notes), p.warning()),
-            MeetingSummaries::OpenCode => {
-                (tr("Sends the transcript to your OpenCode model"), p.muted())
-            }
+            MeetingSummaries::OpenCode => (
+                named(tr("Sends the transcript to your OpenCode model")),
+                p.muted(),
+            ),
         };
         let label = |choice: MeetingSummaries| match choice {
             MeetingSummaries::Off => tr("Off"),
             MeetingSummaries::Mac => tr("On this Mac"),
-            MeetingSummaries::OpenCode => "OpenCode",
+            MeetingSummaries::OpenCode => named("OpenCode"),
         };
         let options = [
             SummariesOption {
@@ -370,7 +372,7 @@ fn summaries_rows(ui: &Ui, p: Paint, layer: &mut Vec<El>) -> Vec<CardRow> {
                 detail: Some(if managed {
                     super::managed_note()
                 } else {
-                    tr("Sends the transcript to your OpenCode model")
+                    named(tr("Sends the transcript to your OpenCode model"))
                 }),
                 disabled: managed,
             },
@@ -436,7 +438,9 @@ fn summaries_rows(ui: &Ui, p: Paint, layer: &mut Vec<El>) -> Vec<CardRow> {
                 "meeting-summaries",
                 &icons::SPARKLES,
                 tr("Summaries"),
-                tr("Titles and short summaries. Sends the transcript to your OpenCode model"),
+                named(tr(
+                    "Titles and short summaries. Sends the transcript to your OpenCode model",
+                )),
                 chosen == MeetingSummaries::OpenCode,
                 |ui: &mut Ui| {
                     let summaries = match ui.settings.meetings.summaries {
@@ -884,7 +888,7 @@ pub(super) fn summary_model_shown(ui: &Ui) -> bool {
 /// use, such as one typed with `hex settings`; `None` when it can.
 pub(super) fn summary_model_problem(saved: &str) -> Option<&'static str> {
     (!saved.trim().is_empty() && crate::meeting::generator::parse_model(saved).is_none()).then(|| {
-        tr("Write it as provider/model, such as openai/gpt-5.4-mini. Until then, Hex uses OpenCode's default model")
+        named(tr("Write it as provider/model, such as openai/gpt-5.4-mini. Until then, Hex uses OpenCode's default model"))
     })
 }
 

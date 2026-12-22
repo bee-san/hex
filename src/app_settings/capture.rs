@@ -52,7 +52,8 @@ impl Default for CaptureSettings {
 /// Scrawl's router settings (`scrawl_capture::RouterConfig`, its
 /// camelCase JSON). Never holds a Jev key: Jev is called with
 /// `$OPENCODE_API_KEY` or OpenCode's own credential, so `hex settings`
-/// never shows one.
+/// never shows one. Nor the agent API's, which `hex agent key` keeps in a
+/// file of its own.
 #[cfg(hex_capture)]
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
 #[serde(
@@ -69,6 +70,7 @@ impl Eq for CaptureRouting {}
 impl From<scrawl_capture::RouterConfig> for CaptureRouting {
     fn from(mut config: scrawl_capture::RouterConfig) -> Self {
         config.jev_api_key = None;
+        config.agent_api_key = None;
         Self(config)
     }
 }
@@ -87,7 +89,7 @@ impl CaptureRouting {
     }
 
     /// Runtime router configuration: `HEX_AGENT_HOST` / `HEX_AGENT_OPENCODE`
-    /// override everything, falling back silently to `SCRAWL_AGENT_HOST` /
+    /// (and `HEX_AGENT_BACKEND` and its kind) override everything, falling back silently to `SCRAWL_AGENT_HOST` /
     /// `SCRAWL_AGENT_OPENCODE`, then Hex's own `capture.routing` settings, and
     /// finally legacy `~/.config/scrawl/config.json` only when Hex's own
     /// `agent_host` isn't set.
@@ -121,11 +123,26 @@ impl CaptureRouting {
         config
     }
 
+    /// Takes Scrawl's settings, keeping where Hex's own say the agents are.
+    pub(super) fn import(&mut self, mut imported: scrawl_capture::RouterConfig) {
+        let own = std::mem::take(&mut self.0);
+        if own.agent_backend != scrawl_capture::AgentBackend::default() {
+            imported.agent_backend = own.agent_backend;
+            imported.agent_api_base_url = own.agent_api_base_url;
+            imported.agent_api_key_env = own.agent_api_key_env;
+            imported.agent_model = own.agent_model;
+        }
+        imported.agent_host = own.agent_host.or(imported.agent_host);
+        imported.agent_opencode = own.agent_opencode.or(imported.agent_opencode);
+        *self = imported.into();
+    }
+
     /// Updates the router configuration in place while preserving the invariant
-    /// that `capture.routing` never persists a Jev API key.
+    /// that `capture.routing` never persists an API key.
     pub fn update(&mut self, edit: impl FnOnce(&mut scrawl_capture::RouterConfig)) {
         edit(&mut self.0);
         self.0.jev_api_key = None;
+        self.0.agent_api_key = None;
     }
 }
 
@@ -195,6 +212,33 @@ pub fn capture_settings() -> CaptureSettings {
         .get_or_init(Default::default)
         .read()
         .unwrap_or_else(|error| error.into_inner())
+        .clone()
+}
+
+/// The saved `capture.routing.agent_backend`, without cloning the capture
+/// settings.
+#[cfg(hex_capture)]
+pub fn capture_agent_backend() -> scrawl_capture::AgentBackend {
+    CAPTURE_SETTINGS
+        .get_or_init(Default::default)
+        .read()
+        .unwrap_or_else(|error| error.into_inner())
+        .routing
+        .config()
+        .agent_backend
+}
+
+/// The saved `capture.routing.agent_api_base_url`, without cloning the
+/// capture settings.
+#[cfg(hex_capture)]
+pub fn capture_agent_api_base_url() -> Option<String> {
+    CAPTURE_SETTINGS
+        .get_or_init(Default::default)
+        .read()
+        .unwrap_or_else(|error| error.into_inner())
+        .routing
+        .config()
+        .agent_api_base_url
         .clone()
 }
 

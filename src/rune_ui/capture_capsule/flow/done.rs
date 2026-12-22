@@ -594,7 +594,10 @@ pub(super) fn routed_done(routed: &Routed, rule_match: Option<&RuleMatch>, now: 
             Some(why) if why == not_running() => Done::plain(Lead::Check, annotation()),
             why => Done {
                 why,
-                ..Done::plain(Lead::Warning, tr("Couldn't reach OpenCode"))
+                ..Done::plain(
+                    Lead::Warning,
+                    crate::desktop::agent_api::named(tr("Couldn't reach OpenCode")),
+                )
             },
         },
     };

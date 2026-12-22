@@ -3,6 +3,7 @@
 //! both say notes are being written (#2062, #1151).
 
 use crate::app_settings::MeetingSummaries;
+use crate::desktop::agent_api::named;
 use crate::desktop::i18n::tr;
 
 /// The notes writer, as `meeting::generator` picks it: Apple Intelligence
@@ -28,7 +29,7 @@ impl NotesWriter {
     pub(super) fn running_label(self) -> &'static str {
         match self {
             Self::AppleIntelligence => tr("Writing a title and summary with Apple Intelligence…"),
-            Self::OpenCode => tr("Writing a title and summary with OpenCode…"),
+            Self::OpenCode => named(tr("Writing a title and summary with OpenCode…")),
         }
     }
 }

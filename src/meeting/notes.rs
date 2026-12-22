@@ -511,7 +511,13 @@ fn notes_footer_for(writer: Option<&NotesWriter>, details: &str, without_a_write
             format!("Written on this Mac by Apple Intelligence; {details}")
         }
         Some(NotesWriter::OpenCode { model: Some(model) }) => {
-            format!("Written by {model} through OpenCode; {details}")
+            let api = model
+                .strip_prefix(crate::desktop::agent_api::PROVIDER)
+                .and_then(|rest| rest.strip_prefix('/'));
+            match api {
+                Some(model) => format!("Written by {model}; {details}"),
+                None => format!("Written by {model} through OpenCode; {details}"),
+            }
         }
         Some(NotesWriter::OpenCode { model: None }) => {
             format!("Written by OpenCode's default model; {details}")

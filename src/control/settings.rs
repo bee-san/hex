@@ -263,6 +263,10 @@ fn pointer(key: &str) -> String {
     match key {
         "capture.routing.agent_host" => "/capture/routing/agentHost".into(),
         "capture.routing.agent_opencode" => "/capture/routing/agentOpencode".into(),
+        "capture.routing.agent_backend" => "/capture/routing/agentBackend".into(),
+        "capture.routing.agent_api_base_url" => "/capture/routing/agentApiBaseUrl".into(),
+        "capture.routing.agent_api_key_env" => "/capture/routing/agentApiKeyEnv".into(),
+        "capture.routing.agent_model" => "/capture/routing/agentModel".into(),
         _ => format!("/{}", key.replace('.', "/")),
     }
 }
@@ -673,6 +677,31 @@ fn parse(key: &Key, raw: &str, shortcuts: &ShortcutRules) -> Result<Value, Contr
             }
             Ok(Value::String(trimmed.into()))
         }
+        #[cfg(hex_capture)]
+        Kind::Text if name.starts_with("capture.routing.agent_") => {
+            let refused = match name {
+                "capture.routing.agent_api_base_url" => {
+                    scrawl_capture::openai::check_base_url(trimmed)
+                        .err()
+                        .map(|error| error.to_string())
+                }
+                // Not repeated: what was typed may be the key.
+                "capture.routing.agent_api_key_env" => {
+                    (!scrawl_capture::config::variable_name(trimmed)).then(|| {
+                        "expected an environment variable's name, not the key itself \
+                         (save a key with `hex agent key`)"
+                            .into()
+                    })
+                }
+                _ => trimmed
+                    .contains(char::is_control)
+                    .then(|| "expected a model's name".into()),
+            };
+            match refused {
+                Some(why) => Err(invalid(name, &why)),
+                None => Ok(Value::String(trimmed.into())),
+            }
+        }
         Kind::Text => Ok(Value::String(raw.into())),
         Kind::Path => {
             let path = match trimmed.strip_prefix("~/") {
@@ -701,6 +730,22 @@ fn parse(key: &Key, raw: &str, shortcuts: &ShortcutRules) -> Result<Value, Contr
             };
             serde_json::to_value(terms)
                 .map_err(|error| ControlError::new("internal", error.to_string()))
+        }
+        #[cfg(hex_capture)]
+        Kind::Json if name == "capture.routing" => {
+            let value: Value =
+                serde_json::from_str(raw).map_err(|error| invalid(name, &error.to_string()))?;
+            // Saved without it, it would only seem to have been set.
+            if ["agentApiKey", "agent_api_key"]
+                .iter()
+                .any(|key| value.get(key).is_some_and(|key| !key.is_null()))
+            {
+                return Err(invalid(
+                    name,
+                    "settings hold no API key; save it with `hex agent key`",
+                ));
+            }
+            Ok(value)
         }
         Kind::Json => serde_json::from_str(raw).map_err(|error| invalid(name, &error.to_string())),
         Kind::Shortcut(_) => {
@@ -2902,5 +2947,68 @@ mod tests {
                 "{bad}"
             );
         }
+    }
+
+    #[cfg(hex_capture)]
+    #[test]
+    fn the_agent_api_is_set_without_ever_holding_its_key() {
+        let base = AppSettings::default();
+        let value = |settings: &AppSettings, name: &str| {
+            get(settings, &format!("capture.routing.{name}")).unwrap()[0]
+                .value
+                .clone()
+        };
+        assert_eq!(value(&base, "agent_backend"), "opencode");
+        let mut settings = base.clone();
+        for (name, raw, saved) in [
+            ("agent_backend", "OpenAI", "openai"),
+            (
+                "agent_api_base_url",
+                " https://openrouter.ai/api/v1 ",
+                "https://openrouter.ai/api/v1",
+            ),
+            (
+                "agent_api_key_env",
+                "OPENROUTER_API_KEY",
+                "OPENROUTER_API_KEY",
+            ),
+            (
+                "agent_model",
+                "anthropic/claude-haiku-4.5",
+                "anthropic/claude-haiku-4.5",
+            ),
+        ] {
+            let key = format!("capture.routing.{name}");
+            settings = apply(&settings, &key, raw, &rules()).unwrap().settings;
+            assert_eq!(value(&settings, name), saved);
+        }
+        let config = settings.capture.routing.config();
+        assert_eq!(config.agent_backend, scrawl_capture::AgentBackend::OpenAi);
+        let read: AppSettings =
+            serde_json::from_str(&serde_json::to_string(&settings).unwrap()).unwrap();
+        assert_eq!(read.capture.routing, settings.capture.routing);
+        let cleared = apply(&settings, "capture.routing.agent_model", "none", &rules()).unwrap();
+        assert_eq!(value(&cleared.settings, "agent_model"), Value::Null);
+
+        for (name, bad) in [
+            ("agent_backend", "llama"),
+            ("agent_api_base_url", "localhost:11434"),
+            ("agent_api_base_url", "https://me:sk-secret@host/v1"),
+            ("agent_api_key_env", "sk-secret-1234"),
+        ] {
+            let key = format!("capture.routing.{name}");
+            let error = apply(&base, &key, bad, &rules()).unwrap_err();
+            assert_eq!(error.code, "invalid-value", "{bad}");
+            assert!(!error.message.contains("sk-secret"), "{}", error.message);
+        }
+        let error = apply(
+            &base,
+            "capture.routing",
+            r#"{"agentBackend":"openai","agentApiKey":"sk-secret"}"#,
+            &rules(),
+        )
+        .unwrap_err();
+        assert!(error.message.contains("hex agent key"), "{}", error.message);
+        assert!(!error.message.contains("sk-secret"));
     }
 }

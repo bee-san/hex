@@ -41,6 +41,29 @@ pub type HttpsPost = fn(
     timeout: Duration,
 ) -> anyhow::Result<HttpsReply>;
 
+/// One HTTPS request whose answer is read as it arrives ([`HttpsOpen`]).
+#[derive(Clone, Copy)]
+pub struct HttpsCall<'a> {
+    pub method: &'a str,
+    pub url: &'a str,
+    pub bearer_key: Option<&'a str>,
+    pub user_agent: &'a str,
+    pub body: Option<&'a [u8]>,
+    /// For the whole exchange, the answer's body included.
+    pub timeout: Duration,
+}
+
+/// An answer's status, and its body still arriving.
+pub struct HttpsBody {
+    pub status: u16,
+    pub body: Box<dyn std::io::Read + Send>,
+}
+
+/// Opens one outbound HTTPS request through the host's TLS/proxy stack (`src/net` in Hex) and
+/// returns once the answer's head is in, whatever its status. Follows no redirect, and an error
+/// names the host, never the URL or the key.
+pub type HttpsOpen = fn(&HttpsCall<'_>) -> anyhow::Result<HttpsBody>;
+
 /// One answer from a host's OpenCode transport.
 #[derive(Clone, Debug)]
 pub struct Reply {
@@ -77,6 +100,8 @@ pub struct Env {
     pub log: Option<Log>,
     pub summary: Option<Summary>,
     pub https: Option<HttpsPost>,
+    /// How an `https://` agent API is reached ([`crate::openai`]); without one only `http://` is.
+    pub https_open: Option<HttpsOpen>,
     /// Converts an inlined WebP contact sheet to PNG; without one it is sent as WebP.
     pub as_png: Option<AsPng>,
     /// Configured by a host that reaches OpenCode another way (`desktop::opencode_service`).

@@ -91,7 +91,7 @@ ${list(SPEECH)}
 <p class="text"><a href="${withBase("/meetings/")}">Hex Meetings</a> records your microphone and, through WASAPI loopback, the outputs your call plays on, so no bot joins the call and a headset that isn't the default output is still heard. Hex notices a call in Zoom, Teams, Slack, or your browser, names Meet and Teams pages, and transcribes on your PC. Turn it on in the Meetings tab. Windows asks for no extra permission.</p>
 
 <h2>OpenCode, on Windows or in WSL</h2>
-<p class="text">Modes can rewrite what you dictate with your own OpenCode model, and Annotate sends a screenshot or window to an OpenCode session. Hex finds OpenCode running on Windows. If yours runs in WSL2, turn on <a href="${withBase("/labs/opencode-in-wsl")}">Labs › OpenCode in WSL</a> and Hex uses the one in your default distribution.</p>
+<p class="text">Modes can rewrite what you dictate with your own OpenCode model, and Annotate sends a screenshot or window to an OpenCode session. Hex finds OpenCode running on Windows. If yours runs in WSL2, turn on <a href="${withBase("/labs/opencode-in-wsl")}">Labs › OpenCode in WSL</a> and Hex uses the one in your default distribution. Ollama, LM Studio, OpenRouter, or any other OpenAI-compatible API can stand in for OpenCode.</p>
 
 <h2>Requirements</h2>
 <div class="rows">

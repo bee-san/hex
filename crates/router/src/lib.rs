@@ -1,5 +1,5 @@
-//! Where a capture or dictation goes among OpenCode sessions, sending it there, and taking it
-//! back. Hex calls [`Router`]; the host owns the settings ([`RouterConfig`]) and the folders
+//! Where a capture or dictation goes among OpenCode sessions (or, with the `openai` backend,
+//! the conversations [`openai`] keeps), sending it there, and taking it back. Hex calls [`Router`]; the host owns the settings ([`RouterConfig`]) and the folders
 //! ([`RouterDirs`]).
 
 pub mod bundle;
@@ -7,6 +7,7 @@ pub mod config;
 pub mod delivery;
 pub mod env;
 pub mod model;
+pub mod openai;
 pub mod opencode;
 pub mod routing;
 pub mod user_dirs;
@@ -19,8 +20,8 @@ use std::time::Duration;
 use anyhow::{Result, anyhow};
 
 pub use config::{
-    DeliveryMode, RouterConfig, RouterDirs, parse_scrawl_config, parse_scrawl_config_with_warnings,
-    router_config_from_scrawl,
+    AgentBackend, DeliveryMode, RouterConfig, RouterDirs, Secret, parse_scrawl_config,
+    parse_scrawl_config_with_warnings, router_config_from_scrawl,
 };
 pub use routing::jev::Action;
 pub use routing::policy::{AutoSend, OfferRule, RuleKind};
@@ -74,6 +75,11 @@ impl Router {
     /// The host's outbound HTTPS client (`src/net` in Hex) for Jev gateway calls.
     pub fn with_https(self, https: env::HttpsPost) -> Self {
         self.with(|env| env.https = Some(https))
+    }
+
+    /// The host's streaming HTTPS client, for an agent API on `https://` ([`openai`]).
+    pub fn with_https_open(self, open: env::HttpsOpen) -> Self {
+        self.with(|env| env.https_open = Some(open))
     }
 
     /// How an inlined WebP contact sheet becomes PNG, for models that refuse WebP images.

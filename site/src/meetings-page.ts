@@ -4,8 +4,8 @@
 // meeting, where it runs, the CLI and MCP, and the questions, with a title,
 // description, and structured data that say the same. Checked against
 // docs: macOS, Windows, and Linux all ship it, and titles
-// and summaries come from Apple Intelligence on a Mac and from OpenCode, only
-// when turned on, elsewhere.
+// and summaries come from Apple Intelligence on a Mac and from OpenCode (or the
+// API set in its place, docs/agent-backends.md), only when turned on, elsewhere.
 import { withBase } from "./base"
 import { faqPage, hexApp, MONO, type Question } from "./intent"
 import { escape } from "./labs"
@@ -18,7 +18,7 @@ const HOW: [label: string, value: string][] = [
   ["No bot", "Hex records the call from your computer. Nothing joins the meeting, and there's no one to admit from the waiting room."],
   ["Two tracks", "Your microphone is You and the system audio is Them, recorded side by side. Everyone on the far end shares Them."],
   ["Local transcript", "A speech model on your computer writes the transcript as the call goes, with no network."],
-  ["Notes", "On a Mac with Apple Intelligence, Hex writes a title and a short summary on the Mac. Elsewhere they're off unless you send them to your own OpenCode model."],
+  ["Notes", "On a Mac with Apple Intelligence, Hex writes a title and a short summary on the Mac. Elsewhere they're off unless you send them to your own OpenCode model or an OpenAI-compatible API you choose."],
   ["Export", "Each meeting is saved as Markdown in Documents › Hex Meetings, or a folder you choose. Copy it as Markdown, SRT, or VTT."],
   ["Retention", "Meetings stay 7 days by default, or 24 hours, 30 days, or forever. Expired ones go to the Trash. Exported Markdown is never deleted."],
 ]

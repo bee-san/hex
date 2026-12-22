@@ -22,6 +22,8 @@ it pastes.
 - Output runs every dictation through steps you choose (word replacements,
   built-in cleanups, your own scripts, an optional OpenCode rewrite), with
   different steps per app or website
+- Ollama, OpenRouter, OpenAI, or any other OpenAI-compatible API can
+  [stand in for OpenCode](docs/agent-backends.md)
 - Vocabulary is one list of names Hex should know; Whisper and Qwen3-ASR read
   it while transcribing, Parakeet models read it with Labs › Vocabulary help
   on, and the OpenCode rewrite uses it

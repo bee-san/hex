@@ -784,6 +784,12 @@ pub(super) fn send_why(error: &str, agent_host: bool) -> String {
         Some((end, _)) => format!("{}…", &line[..end]),
         None => line.to_owned(),
     };
+    // The agent API's own failures already name it, and end with the status.
+    if let Some((said, status)) = error.rsplit_once(": status ")
+        && status.parse::<u16>().is_ok()
+    {
+        return fit(said);
+    }
     if error.contains("Unable to read attachment") && !agent_host {
         return FILES_UNSEEN.into();
     }

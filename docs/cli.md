@@ -92,6 +92,14 @@ hex
 │   └── link <feature>             macOS: print hex://labs/<feature>, the link that opens Hex's Labs page on that lab's group
 ├── check-for-updates              check for an update now
 ├── launch-at-login [on|off]       report or change Launch at Login (macOS: installed Hex.app only; Windows Run key; Linux XDG autostart)
+├── agent                          an OpenAI-compatible API in OpenCode's place (docs/agent-backends.md)
+│   ├── status                     which backend is set, and whether the API answers
+│   ├── models                     the models it lists
+│   ├── key [--clear]              save its key, read from standard input, or forget it
+│   ├── sessions                   the conversations Hex keeps for it, newest first
+│   ├── show [id]                  print one (the last used)
+│   ├── new <title> [--directory D]  start one; prints its id
+│   └── remove <id>                delete one and its images
 ├── completions <shell>            print a completion script for hex
 └── logs [--process] [-n N] [-f]   tail live.ndjson (or process.log); no running Hex needed
 ```
@@ -249,6 +257,11 @@ it is installed), and only a file with no speech at all answers `no-speech`
 stderr only when it is a terminal. Ctrl-C ends the command and its service,
 printing nothing, with exit 130. It never pastes, records History, runs mode
 processing, or logs the transcript.
+
+`agent` runs in the command's own process, with Hex running or not, and answers
+`--json` (`status`, `models`, `sessions`, `show`, `new`) as `{"version", "agent" |
+"models" | "sessions" | "session"}`. `status` names where the key comes from, never
+the key; `key` refuses to read one from a terminal, where it would stay on screen.
 
 `completions <shell>` prints a completion script for `hex` to stdout and
 nothing else. The script is
@@ -930,7 +943,11 @@ support this lab.
   `capture.bundle_days`, `capture.routing`,
   `capture.routing.agent_host` (`hex settings set capture.routing.agent_host <ssh-host>`
   when OpenCode runs on another computer over SSH; `HEX_AGENT_HOST` overrides
-  at runtime), `capture.routing.agent_opencode` (`HEX_AGENT_OPENCODE`), and
+  at runtime), `capture.routing.agent_opencode` (`HEX_AGENT_OPENCODE`),
+  `capture.routing.agent_backend`, `capture.routing.agent_api_base_url`,
+  `capture.routing.agent_api_key_env`, and `capture.routing.agent_model`
+  (an OpenAI-compatible API in OpenCode's place:
+  [`agent-backends.md`](agent-backends.md)), and
   `capture.show_overlays_in_recordings` (default off; on lets screen
   recordings, Hex's captures included, show its overlays). Capture shortcuts
   require a non-modifier key and must not collide with active dictation or

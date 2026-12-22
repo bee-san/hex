@@ -1,8 +1,9 @@
 use dirs as _;
 
 pub use scrawl_router::{
-    AutoSend, OfferRule, Router, RouterConfig, RouterDirs, RuleKind, UndoReport, Undone, bundle,
-    config, delivery, env, model, opencode, router_config_from_scrawl, routing,
+    AgentBackend, AutoSend, OfferRule, Router, RouterConfig, RouterDirs, RuleKind, Secret,
+    UndoReport, Undone, bundle, config, delivery, env, model, openai, opencode,
+    router_config_from_scrawl, routing,
 };
 
 pub mod agent_context;

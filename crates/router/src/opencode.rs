@@ -104,6 +104,9 @@ pub fn on_path(name: &str) -> Option<PathBuf> {
 /// `HEX_AGENT_HOST` (or silent fallback `SCRAWL_AGENT_HOST`) in live runs, else
 /// [`RouterConfig::agent_host`](crate::RouterConfig).
 pub fn agent_host() -> Option<String> {
+    if crate::openai::selected() {
+        return None;
+    }
     #[cfg(not(test))]
     if crate::env::get().live
         && let Some(host) = crate::config::env_agent_host()
@@ -543,6 +546,9 @@ fn local_request(
     body: Option<&[u8]>,
     timeout: std::time::Duration,
 ) -> Result<Vec<u8>> {
+    if crate::openai::selected() {
+        return crate::openai::session_request(method, path, body, timeout);
+    }
     let transport = crate::env::get().opencode.clone();
     local_request_with(transport.as_deref(), method, path, body, timeout, || {
         let (address, password) = local_server();
@@ -568,7 +574,7 @@ fn local_request_with(
     local()
 }
 
-fn base64(bytes: &[u8]) -> String {
+pub(crate) fn base64(bytes: &[u8]) -> String {
     const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
     for c in bytes.chunks(3) {
@@ -609,7 +615,9 @@ impl std::error::Error for HttpStatus {}
 
 /// The status of a failed request, when the server answered.
 pub fn http_status(err: &anyhow::Error) -> Option<u16> {
-    err.downcast_ref::<HttpStatus>().map(|s| s.0)
+    err.downcast_ref::<HttpStatus>()
+        .map(|s| s.0)
+        .or_else(|| crate::openai::api_status(err))
 }
 
 /// A response's body, or the [`HttpStatus`] error a non-2xx answer is, with what OpenCode
@@ -1036,7 +1044,7 @@ pub fn send_bundle(bundle_dir: &Path, session: &str) -> Result<Posted> {
     };
     // A host that reaches OpenCode another way names the folder as its server sees it
     // (Windows: `/mnt/<drive>/…` for a service in WSL). SSH sends keep the path as it is.
-    let recorded = if agent_host().is_none() {
+    let recorded = if agent_host().is_none() && !crate::openai::selected() {
         crate::env::get()
             .opencode
             .as_ref()
