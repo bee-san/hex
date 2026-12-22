@@ -195,4 +195,26 @@ mod tests {
             assert_eq!(request_error(answered), answered, "{answered}");
         }
     }
+
+    /// The router's own words for an agent API's failure, which already name
+    /// its host, reach the capsule without the status they end with.
+    #[test]
+    fn an_agent_api_failure_keeps_its_own_words() {
+        for (raw, why) in [
+            (
+                "localhost:11434 refused the API key: status 401",
+                "localhost:11434 refused the API key",
+            ),
+            (
+                "openrouter.ai said: no such model: status 404",
+                "openrouter.ai said: no such model",
+            ),
+            (
+                "Couldn't reach localhost:11434: nothing answers there",
+                "Couldn't reach localhost:11434: nothing answers there",
+            ),
+        ] {
+            assert_eq!(send_why(raw, false), why);
+        }
+    }
 }

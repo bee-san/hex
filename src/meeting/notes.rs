@@ -1663,6 +1663,14 @@ mod tests {
         assert!(block.contains("Written by openai/gpt-5 through OpenCode"));
         assert!(!block.contains("Apple Intelligence") && !block.contains("this Mac"));
 
+        // The agent API's models went nowhere near OpenCode.
+        let api = NotesWriter::OpenCode {
+            model: Some("agent-api/anthropic/claude-haiku-4.5".into()),
+        };
+        let footer = notes_file_footer(Some(&api));
+        assert!(footer.starts_with("Written by anthropic/claude-haiku-4.5;"));
+        assert!(!footer.contains("OpenCode"));
+
         // The manifest keeps the writer and model, and older notes still read.
         let json = serde_json::to_value(&notes).unwrap();
         assert_eq!(
