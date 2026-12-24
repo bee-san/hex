@@ -635,8 +635,8 @@ class InsertionTest {
         // Bokmål and Nynorsk are one; Danish and languages Hex doesn't dictate never count.
         assertEquals(listOf(DictationLanguage.English, DictationLanguage.Norwegian),
             DictationLanguage.candidates(DictationLanguage.English, listOf("nb", "nn", "da", "ko"), null))
-        // One language: nothing to choose among, so dictation runs as it does with the lab off.
-        assertEquals(listOf(DictationLanguage.English), DictationLanguage.candidates(DictationLanguage.English, listOf("en", "ja"), null))
+        // One language: nothing to choose among, so dictation runs as it does with the lab off. (日本語 is dictated in this fork.)
+        assertEquals(listOf(DictationLanguage.English, DictationLanguage.Japanese), DictationLanguage.candidates(DictationLanguage.English, listOf("en", "ja"), null))
         assertEquals(listOf(DictationLanguage.English),
             DictationLanguage.candidates(DictationLanguage.English, listOf("en"), DictationLanguage.English))
     }
