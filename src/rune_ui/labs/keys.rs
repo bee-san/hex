@@ -68,6 +68,7 @@ pub(super) fn row_key(lab: super::Lab) -> &'static str {
         Feature::PauseMenu => "lab-pause-menu",
         Feature::CalendarMenu => "lab-calendar-menu",
         Feature::HideUnansweredInvites => "lab-hide-unanswered-invites",
+        Feature::MeetCalendarAccount => "lab-meet-calendar-account",
         Feature::CapsLockDictation => "lab-caps-lock-dictation",
         Feature::GnomeClipboardRestore => "lab-gnome-clipboard-restore",
         Feature::TypedText => "lab-typed-text",
@@ -147,5 +148,6 @@ pub(super) fn row_key(lab: super::Lab) -> &'static str {
         Feature::LocalOcr => "lab-local-ocr",
         Feature::KeyboardShortcuts => "lab-keyboard-shortcuts",
         Feature::RefinedNavigation => "lab-refined-navigation",
+        Feature::RemoteDictation => "lab-console-dictation",
     }
 }

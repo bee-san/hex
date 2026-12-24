@@ -505,6 +505,11 @@ pub struct LabsSettings {
     /// codes, for every model; each model reads the ones it supports, and
     /// none of them leaves Auto as it was.
     pub auto_languages: Vec<String>,
+    /// General's speech model picker offers Remote Dictation sources
+    /// (OpenCode Console, Custom API, local OpenCode), listener dictations
+    /// may use the selected remote backend, and full Annotate screen captures
+    /// may use it too (every OS; Labs › Remote dictation).
+    pub remote_dictation: bool,
     /// `hex annotate inspect`, `zoom`, `frames`, and `skill` read a capture
     /// bundle for a coding agent (Labs › Agent tools for captures).
     pub annotate_agent_tools: bool,
@@ -566,6 +571,9 @@ pub struct LabsSettings {
     /// Calendar invitations the user hasn't answered stay out of upcoming
     /// meetings, reminders, and call matching (macOS, issue 4026).
     pub hide_unanswered_invites: bool,
+    /// Google Meet calls joined from Hex open in the event calendar's
+    /// Google account (`authuser`), when it names one (macOS, issue 4444).
+    pub meet_calendar_account: bool,
     /// The menu bar offers Pause Hex, which makes every capture shortcut
     /// inert until Resume (macOS).
     pub pause_menu: bool,
@@ -860,6 +868,7 @@ impl Default for LabsSettings {
             keyboard_shortcuts: false,
             refined_navigation: false,
             auto_languages: Vec::new(),
+            remote_dictation: false,
             annotate_agent_tools: false,
             annotate_agent_install: false,
             annotate_shortcut_pastes: false,
@@ -877,6 +886,7 @@ impl Default for LabsSettings {
             model_switch_shortcut: false,
             calendar_menu: false,
             hide_unanswered_invites: false,
+            meet_calendar_account: false,
             pause_menu: false,
             dictation_menu: false,
             voice_prompt: false,
