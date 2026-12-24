@@ -40,6 +40,20 @@ class InsertionTest {
         assertEquals("hello", insertion("hello", '(', ')'))
         assertEquals(", yes", insertion(", yes", 'e', null))
     }
+    @Test fun chineseGoesInWithoutSpaces() {
+        assertEquals("我明天去。", insertion("我明天去。", '。', null))
+        assertEquals("你好", insertion("你好", '的', '他'))
+        assertEquals("好的", insertion("好的", '，', '！'))
+        assertEquals("「好的」", insertion("「好的」", 'a', 'b'))
+        assertEquals("ありがとう", insertion("ありがとう", '日', null))
+        // A Latin word or number beside Chinese keeps its space, as on desktop.
+        assertEquals(" iPhone", insertion("iPhone", '用', null))
+        assertEquals(" 发邮件 ", insertion("发邮件", 'e', 'a'))
+        assertEquals(" 3 ", insertion("3", '买', '个'))
+        // Latin text keeps its spaces.
+        assertEquals(" hello ", insertion("hello", 'a', 'b'))
+        assertEquals(" hello", insertion("hello", '.', null))
+    }
     @Test fun emptyResultMakesNoEdit() {
         assertEquals("", insertion(" \n ", 'a', 'b'))
     }
@@ -621,8 +635,8 @@ class InsertionTest {
         // Bokmål and Nynorsk are one; Danish and languages Hex doesn't dictate never count.
         assertEquals(listOf(DictationLanguage.English, DictationLanguage.Norwegian),
             DictationLanguage.candidates(DictationLanguage.English, listOf("nb", "nn", "da", "ko"), null))
-        // One language: nothing to choose among, so dictation runs as it does with the lab off.
-        assertEquals(listOf(DictationLanguage.English), DictationLanguage.candidates(DictationLanguage.English, listOf("en", "zh"), null))
+        // One language: nothing to choose among, so dictation runs as it does with the lab off. (日本語 is dictated in this fork.)
+        assertEquals(listOf(DictationLanguage.English, DictationLanguage.Japanese), DictationLanguage.candidates(DictationLanguage.English, listOf("en", "ja"), null))
         assertEquals(listOf(DictationLanguage.English),
             DictationLanguage.candidates(DictationLanguage.English, listOf("en"), DictationLanguage.English))
     }
@@ -692,7 +706,10 @@ class InsertionTest {
         assertEquals(PhoneLanguage(DictationLanguage.Portuguese, others = listOf(DictationLanguage.English)), phone("pt-BR", "en-US", "pt-PT"))
         // A first language Hex can't dictate is named in itself; Automatic takes the next one it can.
         assertEquals(PhoneLanguage(DictationLanguage.German, "한국어"), phone("ko-KR", "de-DE"))
-        assertEquals(PhoneLanguage(DictationLanguage.English, "中文"), phone("zh-CN"))
+        // 日本語 is dictated in this fork, so a Japanese phone dictates in it and the German next is a hold away.
+        assertEquals(PhoneLanguage(DictationLanguage.Japanese, others = listOf(DictationLanguage.German)), phone("ja-JP", "de-DE"))
+        // 中文 is dictated, so a Chinese phone dictates in it.
+        assertEquals(PhoneLanguage(DictationLanguage.Chinese), phone("zh-CN"))
         // The phone's own list, whatever Hex's App language: English only, with Hex in 中文, is English, said as such.
         assertEquals(PhoneLanguage(DictationLanguage.English), phone("en-US"))
         assertEquals(PhoneLanguage(DictationLanguage.English, "Dansk"), phone("da-DK", "en-US"))
