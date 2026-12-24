@@ -6,12 +6,17 @@
 mod keycaps;
 mod landing;
 mod modal;
+mod paint;
+pub(super) mod rail;
 mod rows_v2;
+pub(super) mod search;
 
 pub(super) use keycaps::*;
 pub(in crate::rune_ui) use landing::SETTING_ROW;
 use landing::landing_shade;
 pub(super) use modal::*;
+pub(crate) use paint::Paint;
+pub(in crate::rune_ui) use paint::page_or_hang;
 pub(super) use rows_v2::{
     VIEW_TITLE, key_paint, page, page_edge, panel_surface, section_stack, settings_paint,
 };
@@ -234,174 +239,6 @@ impl Metrics {
 /// the title is.
 pub(super) fn bare_page(key: &str) -> El {
     col().key(key).px(METRICS.edge()).gap(METRICS.section_gap)
-}
-
-/// Everything a control needs to paint itself.
-#[derive(Clone, Copy)]
-pub(crate) struct Paint {
-    #[cfg(hex_live_knobs)]
-    pub(super) tuning: Option<super::knobs::Values>,
-    pub(super) k: &'static Kit,
-    pub(super) hair: f32,
-    /// Labs › New settings window: rows on the Figma rows-v2 rhythm (14 pt
-    /// above and below, 4 pt between title and subtitle) on flat groups.
-    pub(super) rows_v2: bool,
-    /// Whether rows lead with their icon (Labs › New settings window can hide
-    /// them).
-    pub(super) icons: bool,
-    /// Which rows keep their icon, by row key, when only some do (Labs › New
-    /// settings layout's Limited icons, on General).
-    pub(super) icon_rows: Option<fn(&str) -> bool>,
-    /// The row settings search just opened, shaded while it lands.
-    pub(super) landing: Option<&'static str>,
-    /// The zoomed window viewport in view points, or `(0.0, 0.0)` off-window.
-    pub(super) viewport: (f32, f32),
-}
-
-impl Paint {
-    pub(super) fn new(dark: bool, scale: f32) -> Self {
-        Self {
-            k: rune_theme_opencode::kit(dark),
-            hair: 1.0 / scale,
-            #[cfg(hex_live_knobs)]
-            tuning: None,
-            rows_v2: false,
-            icons: true,
-            icon_rows: None,
-            landing: None,
-            viewport: (0.0, 0.0),
-        }
-    }
-    /// The window gives each segment a groove, so a 6 pt track encloses a
-    /// 4 pt indicator. On pale groups the off switch also needs an outline.
-    pub(super) fn window(dark: bool, scale: f32) -> Self {
-        fn window_kit(dark: bool) -> Kit {
-            let mut kit = rune_theme_opencode::kit(dark).clone();
-            kit.metrics.segmented = Some(rune_kit::SegmentedMetrics {
-                inset: kit.radius.md - kit.radius.sm,
-                gap: 2.0,
-                ..rune_kit::SegmentedMetrics::kit(&kit)
-            });
-            if !dark {
-                kit.metrics.switch_look = Some(rune_kit::SwitchLook {
-                    track_border: 1.0,
-                    track_border_off: kit.c.icon_muted,
-                    ..rune_kit::SwitchLook::kit(&kit)
-                });
-            }
-            kit
-        }
-        static DARK: std::sync::LazyLock<Kit> = std::sync::LazyLock::new(|| window_kit(true));
-        static LIGHT: std::sync::LazyLock<Kit> = std::sync::LazyLock::new(|| window_kit(false));
-        Self {
-            k: if dark { &DARK } else { &LIGHT },
-            hair: 1.0 / scale,
-            #[cfg(hex_live_knobs)]
-            tuning: None,
-            rows_v2: false,
-            icons: true,
-            icon_rows: None,
-            landing: None,
-            viewport: (0.0, 0.0),
-        }
-    }
-
-    /// Shades the row keyed `key` while settings search lands on it.
-    pub(super) fn landing(self, key: Option<&'static str>) -> Self {
-        Self {
-            landing: key,
-            ..self
-        }
-    }
-
-    /// The icon sits on the title's first line even when the explanation wraps.
-    pub(super) fn row_icon(self, glyph: &'static rune::Icon) -> El {
-        let size = tune!(self, row_icon, METRICS.icon);
-        rune::icon(glyph, size)
-            .key("icon")
-            .mt((self.row_title().line_px() - size) / 2.0)
-            .color(self.k.c.icon_muted)
-            .a11y_hidden()
-    }
-    /// Section and kind detail titles.
-    pub(super) fn title(self) -> TextStyle {
-        self.k.ty.body_medium
-    }
-    /// Pane, setup and sheet titles, and headline stat numbers.
-    #[allow(dead_code)]
-    pub(super) fn display(self) -> TextStyle {
-        DISPLAY
-    }
-    /// A row’s value (value button, borderless select).
-    pub(super) fn label(self) -> TextStyle {
-        self.k.ty.ui_medium.lh(16.0)
-    }
-    /// Row title and sidebar item.
-    #[allow(dead_code)]
-    pub(super) fn row_title(self) -> TextStyle {
-        self.k.ty.ui
-    }
-    /// List item title, capsule title, capsule primary row, and button label.
-    #[allow(dead_code)]
-    pub(super) fn strong(self) -> TextStyle {
-        self.k.ty.ui_medium
-    }
-    /// Selection brings the current name forward; secondary lines stay put.
-    pub(super) fn item_title(self, selected: bool) -> TextStyle {
-        if selected {
-            self.strong()
-        } else {
-            self.row_title()
-        }
-    }
-    /// Note, detail meta, capsule detail/summary, and empty-state hints.
-    #[allow(dead_code)]
-    pub(super) fn description(self) -> TextStyle {
-        DESCRIPTION
-    }
-    /// List item meta, sidebar footer, and compact hints.
-    #[allow(dead_code)]
-    pub(super) fn meta(self) -> TextStyle {
-        self.k.ty.small
-    }
-    /// Timer, elapsed time, and countdown (`ui_medium` with tabular numerals).
-    #[allow(dead_code)]
-    pub(super) fn clock(self) -> TextStyle {
-        self.tabular(self.k.ty.ui_medium)
-    }
-    /// Applies tabular numerals (`'tnum' 1`) so digits changing in place or
-    /// stacked in a column stay aligned.
-    #[allow(dead_code)]
-    pub(super) fn tabular(self, style: TextStyle) -> TextStyle {
-        style.features("'tnum' 1")
-    }
-    pub(super) fn text(self) -> Color {
-        self.k.c.text_base
-    }
-    pub(super) fn muted(self) -> Color {
-        self.k.c.text_muted
-    }
-    pub(super) fn faint(self) -> Color {
-        self.k.c.text_faint
-    }
-    /// A persistent selection is one step past hover. Use the kit's
-    /// translucent pressed tone so that step holds on the sidebar, panel
-    /// and popovers alike, including in the light theme.
-    pub(super) fn selection(self) -> Color {
-        self.k.c.pressed
-    }
-    pub(super) fn danger(self) -> Color {
-        self.k.c.danger.fg
-    }
-    pub(super) fn success(self) -> Color {
-        self.k.c.success.fg
-    }
-    pub(super) fn warning(self) -> Color {
-        self.k.c.warning.fg
-    }
-    pub(super) fn accent(self) -> Color {
-        self.k.c.text_accent
-    }
 }
 
 /// A row of a [`card`]: always there, or a slot of rows that folds away.
@@ -904,11 +741,12 @@ pub(super) fn pressable_row(row: El, on: bool) -> El {
 pub(super) fn segmented(
     p: Paint,
     key: &str,
+    label: &str,
     labels: &[&str],
     selected: usize,
     pick: impl Fn(&mut Ui, usize) + Clone + 'static,
 ) -> El {
-    segmented_tx(p, key, labels, selected, move |ui, index, _| {
+    segmented_tx(p, key, label, labels, selected, move |ui, index, _| {
         pick(ui, index)
     })
 }
@@ -918,11 +756,13 @@ pub(super) fn segmented(
 pub(super) fn segmented_tx(
     p: Paint,
     key: &str,
+    label: &str,
     labels: &[&str],
     selected: usize,
     pick: impl Fn(&mut Ui, usize, &mut Tx) + Clone + 'static,
 ) -> El {
     let control = SegmentedControl::new(labels, Some(selected))
+        .label(label)
         .fit()
         .on_pick(pick);
     #[cfg(hex_live_knobs)]
@@ -1231,7 +1071,7 @@ pub(super) fn button_enabled(
 }
 
 /// An icon-only Secondary button the height of [`button`].
-#[cfg(any(target_os = "macos", hex_capture))]
+#[cfg(target_os = "macos")]
 pub(super) fn icon_button(
     p: Paint,
     key: &str,
@@ -1263,6 +1103,21 @@ pub(super) fn quiet_button(
         .on_press(press)
         .build(p.k)
         .label(label)
+        .key(key)
+}
+
+/// A hover-revealed Ghost trash button placed to the left of a shortcut's
+/// keycaps. The enclosing row must call `.hover_group()` so hovering or
+/// focusing the row reveals it.
+#[cfg(hex_capture)]
+pub(super) fn clear_shortcut_button(p: Paint, key: &str, press: impl Fn(&mut Ui) + 'static) -> El {
+    rune_kit::IconButton::new(&rune_theme_opencode::icons::TRASH)
+        .variant(rune_kit::IconButtonVariant::Ghost)
+        .control_size(ControlSize::Large)
+        .label(crate::desktop::i18n::tr("Clear shortcut"))
+        .on_press(press)
+        .build(p.k)
+        .group_opacity(0.0, 1.0)
         .key(key)
 }
 
