@@ -9,9 +9,11 @@
 
 use std::collections::VecDeque;
 mod held_model;
+mod idle;
 mod model_lease;
 #[cfg(not(target_os = "macos"))]
 mod ocr;
+mod partials;
 pub(crate) mod pause_casing;
 mod pause_chunks;
 mod pause_seams;
@@ -23,6 +25,8 @@ pub(crate) use held_model::{
     HeldModel, held, timestamp_level, transcribe_clip, transcribe_clip_timed,
 };
 pub(crate) use model_lease::{dictation_transcribing, wait_for_dictation_transcription};
+pub use partials::Partial;
+pub(crate) use partials::Partials;
 pub use pause_chunks::PauseChunks;
 #[cfg(all(test, target_os = "macos"))]
 pub(crate) use pause_chunks::trim_leading_silence;
@@ -87,8 +91,6 @@ const JOB_SECONDS_PER_AUDIO_SECOND: u32 = 8;
 /// How often a waiter whose job has not started checks whether the job ahead
 /// of it timed out, leaving the engine wedged.
 const QUEUE_POLL: Duration = Duration::from_millis(250);
-/// How often an idle engine looks again at Labs › Free memory when idle.
-const IDLE_RECHECK: Duration = Duration::from_secs(30);
 /// How long dropping the engine waits for its thread. A native run that cannot
 /// be aborted is left to finish on its own.
 const SHUTDOWN_DEADLINE: Duration = Duration::from_secs(10);
@@ -185,6 +187,11 @@ pub(crate) enum Command {
     /// arrives (#3718). A parked model stays parked, and a model that ran
     /// recently skips it.
     Prewarm,
+    /// Parks a loaded model when nothing records, freeing its memory while
+    /// keeping its selection to reload on the next command.
+    Park,
+    /// Replaces the remembered selection of a parked model without loading it.
+    SetParkedSelection(crate::transcription::models::TranscriptionSelection),
     /// Work that needs the model itself, such as loading or switching it.
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     Run(Box<dyn FnOnce(&mut Model) + Send>),
@@ -201,59 +208,6 @@ pub(crate) enum Command {
         work: Background,
     },
     Shutdown,
-}
-
-/// A live stream's text so far, as the model reports it after each feed.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Partial {
-    /// The prefix the model has committed; it only grows within one stream.
-    pub stable: String,
-    /// The model's volatile hypothesis after `stable`.
-    pub tentative: String,
-}
-
-/// One stream's latest partial text, shared between the worker that
-/// publishes it and the stream's owner. Each stream has its own, so a new
-/// capture never reads an older one's text.
-#[derive(Clone, Default)]
-pub(crate) struct Partials(Arc<Mutex<Published>>);
-
-#[derive(Default)]
-struct Published {
-    /// Bumped by each change, so an owner can tell what it has not seen.
-    seq: u64,
-    partial: Option<Partial>,
-}
-
-impl Partials {
-    /// Publishes `partial`; returns whether it changed the text.
-    pub(crate) fn publish(&self, partial: Partial) -> bool {
-        let mut published = self.0.lock().unwrap_or_else(|error| error.into_inner());
-        if published.partial.as_ref() == Some(&partial) {
-            return false;
-        }
-        published.seq += 1;
-        published.partial = Some(partial);
-        true
-    }
-
-    fn latest(&self) -> Option<Partial> {
-        self.0
-            .lock()
-            .unwrap_or_else(|error| error.into_inner())
-            .partial
-            .clone()
-    }
-
-    /// The latest partial when it is newer than `seen`, which it advances.
-    fn newer_than(&self, seen: &mut u64) -> Option<Partial> {
-        let published = self.0.lock().unwrap_or_else(|error| error.into_inner());
-        if published.seq <= *seen {
-            return None;
-        }
-        *seen = published.seq;
-        published.partial.clone()
-    }
 }
 
 /// One finish request as the worker sees it: its own cancellation, so a
@@ -299,6 +253,8 @@ pub enum Source {
     /// with the final tail chunk at release.
     Chunked,
     Offline,
+    /// A whole clip transcribed by a remote backend, never a local stream.
+    Remote,
     /// The stream could not be used; the reason is logged with the result.
     Fallback(String),
 }
@@ -309,6 +265,7 @@ impl Source {
             Self::Stream => "stream",
             Self::Chunked => "chunked",
             Self::Offline => "offline",
+            Self::Remote => "remote",
             Self::Fallback(_) => "fallback",
         }
     }
@@ -503,6 +460,8 @@ impl TranscriptionEngine {
             held: held.clone(),
             dictating: dictating.clone(),
             chunk_cache: None,
+            park_pending: false,
+            parked_selection_override: None,
         };
         let thread = thread::Builder::new()
             .name("transcription-engine".into())
@@ -843,6 +802,22 @@ impl TranscriptionEngine {
         }
     }
 
+    /// Parks a loaded model, freeing its memory while keeping its selection
+    /// to reload on the next command that needs it. Ignored while recording
+    /// and for Apple Speech, which holds no model weights of Hex's.
+    pub fn park(&self) {
+        let _ = self.commands.send(Command::Park);
+    }
+
+    /// Updates the remembered selection for a parked engine without loading
+    /// now; on a loaded engine, remembers `selection` for the next park.
+    pub fn set_parked_selection(
+        &self,
+        selection: crate::transcription::models::TranscriptionSelection,
+    ) {
+        let _ = self.commands.send(Command::SetParkedSelection(selection));
+    }
+
     /// Runs `work` with the model on the engine thread and waits for its
     /// result. Preparation proves a selection loads through the one thread
     /// that owns the dictation model, so the listener's later reload finds
@@ -1073,7 +1048,6 @@ fn padded_whole_clip(
 impl Drop for TranscriptionEngine {
     fn drop(&mut self) {
         self.running.stop();
-        // A live stream's sender may outlive the engine; stop explicitly.
         let _ = self.commands.send(Command::Shutdown);
         let Some(thread) = self.thread.take() else {
             return;
@@ -1102,6 +1076,11 @@ struct Worker {
     held: Held,
     dictating: Arc<AtomicBool>,
     chunk_cache: Option<pause_chunks::ChunkCache>,
+    /// A park requested while recording; retried once recording ends.
+    park_pending: bool,
+    /// Selection remembered for the next park when `SetParkedSelection`
+    /// arrives while the slot is still loaded, rather than dropping it.
+    parked_selection_override: Option<crate::transcription::models::TranscriptionSelection>,
 }
 
 /// How a live stream ended inside the worker.
@@ -1137,6 +1116,7 @@ impl Worker {
                     head_ignored,
                     screen_terms,
                 } => {
+                    self.park_pending = false;
                     self.chunk_cache = None;
                     self.dictating.store(true, Ordering::Release);
                     crate::dictation::vocabulary::for_dictation(|| {
@@ -1216,6 +1196,7 @@ impl Worker {
                 }
                 #[cfg(target_os = "macos")]
                 Command::Run(work) => {
+                    self.park_pending = false;
                     self.chunk_cache = None;
                     if let Some(model) = self.slot.model_mut() {
                         work(model);
@@ -1241,14 +1222,33 @@ impl Worker {
                         );
                     }
                 }
+                Command::Park => {
+                    if recording() {
+                        self.park_pending = true;
+                    } else {
+                        self.park_pending = false;
+                        self.park();
+                    }
+                }
+                Command::SetParkedSelection(selection) => {
+                    if matches!(self.slot, ModelSlot::Parked { .. }) {
+                        self.parked_selection_override = None;
+                        self.slot = ModelSlot::parked(selection);
+                    } else {
+                        self.parked_selection_override = Some(selection);
+                    }
+                }
                 #[cfg(not(target_os = "macos"))]
                 Command::Run(work) => {
+                    self.park_pending = false;
                     self.chunk_cache = None;
                     if let Some(model) = self.model() {
                         work(model);
                     }
                 }
                 Command::Reload { selection, reply } => {
+                    self.park_pending = false;
+                    self.parked_selection_override = None;
                     self.chunk_cache = None;
                     tracing::info!(model = ?selection.model, "replacing the speech model in place");
                     // Drop the running model first so its GPU memory is free
@@ -1272,6 +1272,14 @@ impl Worker {
                 // Stale input for a stream that already ended.
                 Command::Feed { .. } | Command::Cancel { .. } => {}
             }
+            // A park requested while recording retries as soon as recording
+            // pauses, unless an explicit local command just ran above.
+            if self.park_pending && !recording() {
+                if self.slot.model().is_some() {
+                    self.park();
+                }
+                self.park_pending = false;
+            }
             // Any command may load or switch the model. A parked engine has
             // no model, so it leaves the last word alone.
             if let Some(model) = self.slot.model() {
@@ -1285,56 +1293,6 @@ impl Worker {
             self.publish_slot();
             self.idle_since = Instant::now();
         }
-    }
-
-    /// The next command. With Labs › Free memory when idle on, it unloads
-    /// the model once nothing has used it for the chosen time and nothing
-    /// records (a dictation or a meeting); between commands no request runs.
-    fn wait(&mut self, commands: &Receiver<Command>) -> Option<Command> {
-        loop {
-            let Some(after) = crate::labs::unload_idle() else {
-                // Settings may turn it on meanwhile.
-                match commands.recv_timeout(IDLE_RECHECK) {
-                    Ok(command) => return Some(command),
-                    Err(RecvTimeoutError::Timeout) => {
-                        // An idle tick, so a toggle change while nothing
-                        // records reaches the model before a capture opens.
-                        if !recording() {
-                            self.refresh_stream();
-                        }
-                        continue;
-                    }
-                    Err(RecvTimeoutError::Disconnected) => return None,
-                }
-            };
-            let idle = self.idle_since.elapsed();
-            let wait = after
-                .saturating_sub(idle)
-                .clamp(Duration::from_millis(1), IDLE_RECHECK);
-            match commands.recv_timeout(wait) {
-                Ok(command) => return Some(command),
-                Err(RecvTimeoutError::Disconnected) => return None,
-                Err(RecvTimeoutError::Timeout) => {
-                    if !recording() {
-                        self.refresh_stream();
-                        if self.idle_since.elapsed() >= after {
-                            self.park();
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    /// Unloads a loaded GGUF model, freeing its memory, and keeps its
-    /// selection to reload. Apple Speech stays: it holds no model of Hex's.
-    fn park(&mut self) {
-        let Some(selection) = self.slot.park() else {
-            return;
-        };
-        tracing::info!(model = ?selection.model, "unloaded the idle speech model");
-        // The device goes with the model: `hex status` must not keep naming it.
-        self.publish_slot();
     }
 
     /// Adopts a changed Labs › Faster live text or env geometry while
@@ -1547,12 +1505,15 @@ impl Worker {
             job.finish(Err(reason));
             return;
         };
+        // Kept to check a stock phrase against: only a clip the detector
+        // heard nothing in loses one (#4284).
+        let audio = clip.clone();
         let result = crate::transcription::gguf_session::with_job_cancel(&job.cancel, || {
             offline(model, clip)
         })
         .map(|heard| Transcribed {
             model: model_id(model),
-            text: heard.text.trim().to_string(),
+            text: keep_heard(&audio, heard.text.trim()),
             language: heard.language,
             ocr_prompt: heard.ocr_prompt,
             source,
@@ -1564,15 +1525,50 @@ impl Worker {
     }
 }
 
+/// `text` decoded from the whole `clip`, or nothing when it is only a stock
+/// phrase from a clip kept by its level over steady noise alone, which the
+/// speech detector heard nothing in (#4284, #3573).
+fn keep_heard(clip: &[f32], text: &str) -> String {
+    let invented = crate::transcription::subtitle_credits::is_silence_phrase(text)
+        && !crate::transcription::noisy_speech::Hearing::of(
+            pause_chunks::detector_heard_nothing(clip),
+            clip,
+            crate::transcription::noisy_speech::CLIP,
+        )
+        .keeps(text);
+    if invented {
+        String::new()
+    } else {
+        text.to_string()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_stock_phrase_from_a_clip_kept_over_steady_noise_is_dropped() {
+        use crate::transcription::pause_segmenter::tests::noise;
+        let mut seed = 19;
+        let mut clip = noise(1_000, -27.0, &mut seed);
+        clip.extend(noise(2_000, -22.0, &mut seed));
+        clip.extend(noise(1_000, -27.0, &mut seed));
+        {
+            let _detector = crate::transcription::speech_detector::override_for_test(Some(false));
+            assert_eq!(keep_heard(&clip, "Thank you."), "");
+            assert_eq!(keep_heard(&clip, "or the left"), "or the left");
+        }
+        let _detector = crate::transcription::speech_detector::override_for_test(Some(true));
+        assert_eq!(keep_heard(&clip, "Thank you."), "Thank you.");
+    }
 
     #[test]
     fn source_labels_distinguish_fallbacks() {
         assert_eq!(Source::Stream.label(), "stream");
         assert_eq!(Source::Chunked.label(), "chunked");
         assert_eq!(Source::Offline.label(), "offline");
+        assert_eq!(Source::Remote.label(), "remote");
         assert_eq!(Source::Fallback("x".into()).label(), "fallback");
     }
 

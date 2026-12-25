@@ -292,6 +292,10 @@ pub struct LabsSettings {
     pub microphone_key: bool,
     /// Dictations saved to History keep their audio, for Transcribe again (issue 1032).
     pub keep_recordings: bool,
+    /// While Keep recordings is on, only the newest this many dictations
+    /// keep their audio; older ones keep their text. `None` (the default)
+    /// leaves only the recordings' byte cap (issue 4271).
+    pub dictation_audio_max_count: Option<u32>,
     /// A kept recording may be copied from History and the menu bar or tray
     /// as a file on the clipboard; it stores no audio itself.
     pub copy_dictation_audio: bool,
@@ -493,10 +497,19 @@ pub struct LabsSettings {
     /// A read-only Shortcuts pane lists every available keyboard shortcut in
     /// one place (every OS, dev builds; Labs › Keyboard shortcuts).
     pub keyboard_shortcuts: bool,
+    /// The window uses the refined navigation layout: an underline rail in
+    /// Labs, drill-in Settings, and anchored split dividers (every OS, dev
+    /// builds; Labs › Refined navigation).
+    pub refined_navigation: bool,
     /// The languages Labs › Only my languages limits Auto to, as language
     /// codes, for every model; each model reads the ones it supports, and
     /// none of them leaves Auto as it was.
     pub auto_languages: Vec<String>,
+    /// General's speech model picker offers Remote Dictation sources
+    /// (OpenCode Console, Custom API, local OpenCode), listener dictations
+    /// may use the selected remote backend, and full Annotate screen captures
+    /// may use it too (every OS; Labs › Remote dictation).
+    pub remote_dictation: bool,
     /// `hex annotate inspect`, `zoom`, `frames`, and `skill` read a capture
     /// bundle for a coding agent (Labs › Agent tools for captures).
     pub annotate_agent_tools: bool,
@@ -524,6 +537,14 @@ pub struct LabsSettings {
     /// few seconds, as macOS's own thumbnail does (macOS; Labs › Auto-close
     /// screenshot cards).
     pub screenshot_auto_close: bool,
+    /// With Screenshots on, a successful Copy in the still screenshot editor
+    /// closes the editor and dismisses the card it came from (macOS; Labs ›
+    /// Close editor after copy).
+    pub screenshot_copy_closes: bool,
+    /// With Screenshots on, holding Shift alone while a screen recording runs
+    /// draws short-lived ink as the pointer moves over the recorded area,
+    /// without a click (macOS; Labs › Draw with Shift alone).
+    pub recording_shift_ink: bool,
     /// With Screenshots on, the screenshot and record shortcuts open one picker
     /// with a capture bar, a finer crosshair, Shift to annotate, and a Trash
     /// target while dragging a card (macOS; Labs › Unified capture).
@@ -550,6 +571,9 @@ pub struct LabsSettings {
     /// Calendar invitations the user hasn't answered stay out of upcoming
     /// meetings, reminders, and call matching (macOS, issue 4026).
     pub hide_unanswered_invites: bool,
+    /// Google Meet calls joined from Hex open in the event calendar's
+    /// Google account (`authuser`), when it names one (macOS, issue 4444).
+    pub meet_calendar_account: bool,
     /// The menu bar offers Pause Hex, which makes every capture shortcut
     /// inert until Resume (macOS).
     pub pause_menu: bool,
@@ -805,6 +829,7 @@ impl Default for LabsSettings {
             section_key_alone: false,
             microphone_key: false,
             keep_recordings: false,
+            dictation_audio_max_count: None,
             copy_dictation_audio: false,
             hide_menu_bar_icon: false,
             start_in_menu_bar: false,
@@ -841,7 +866,9 @@ impl Default for LabsSettings {
             translate: false,
             local_ocr: false,
             keyboard_shortcuts: false,
+            refined_navigation: false,
             auto_languages: Vec::new(),
+            remote_dictation: false,
             annotate_agent_tools: false,
             annotate_agent_install: false,
             annotate_shortcut_pastes: false,
@@ -849,6 +876,8 @@ impl Default for LabsSettings {
             annotate_repeat_send: false,
             annotate_arrow_suggestions: false,
             screenshot_auto_close: false,
+            screenshot_copy_closes: false,
+            recording_shift_ink: false,
             unified_capture: false,
             api_processing: false,
             api_timestamps: false,
@@ -857,6 +886,7 @@ impl Default for LabsSettings {
             model_switch_shortcut: false,
             calendar_menu: false,
             hide_unanswered_invites: false,
+            meet_calendar_account: false,
             pause_menu: false,
             dictation_menu: false,
             voice_prompt: false,

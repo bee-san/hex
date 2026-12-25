@@ -76,6 +76,7 @@ impl Feature {
             Self::PauseMenu => "Pause from menu bar",
             Self::CalendarMenu => "Upcoming meetings in menu bar",
             Self::HideUnansweredInvites => "Hide unanswered invitations",
+            Self::MeetCalendarAccount => "Join Meet with calendar account",
             Self::VoicePrompt => "Rewrite by voice",
             Self::CursorContext => "Rewrite reads nearby text",
             Self::CopyCaptureZip => "Copy a capture as one file",
@@ -107,6 +108,8 @@ impl Feature {
             Self::MeetingAudioSource => "Choose meeting audio",
             Self::MiddleMouseDictation => "Middle mouse dictation",
             Self::ScreenshotAutoClose => "Auto-close screenshot cards",
+            Self::ScreenshotCopyCloses => "Close editor after copy",
+            Self::RecordingShiftInk => "Draw with Shift alone",
             Self::HideMeetingMenuBarTimer => "Hide meeting timer in menu bar",
             Self::DictationMenu => "Dictate from menu bar",
             Self::LiquidGlassHud => "Liquid Glass HUD",
@@ -141,6 +144,8 @@ impl Feature {
             Self::WindowsProxySignIn => "Sign in to proxies with Windows",
             Self::LocalOcr => "Read text from screen",
             Self::KeyboardShortcuts => "Keyboard shortcuts",
+            Self::RefinedNavigation => "Refined navigation",
+            Self::RemoteDictation => "Remote dictation",
         }
     }
 
@@ -200,7 +205,7 @@ impl Feature {
                 "Remove filler words such as um and uh from dictations, without an AI model"
             }
             Self::TechWords => {
-                "Write common tech terms the standard way in English dictations: spoken letters such as a p i become API, and github becomes GitHub"
+                "Write common tech terms the standard way in English, French, and Italian dictations: spoken letters such as a p i become API, and github becomes GitHub"
             }
             Self::ItalianCleanup => {
                 "Remove ehm, uhm, and mmm from Italian dictations and fix slips like perchè and pò, without an AI model"
@@ -339,6 +344,9 @@ impl Feature {
             Self::HideUnansweredInvites => {
                 "Leave calendar invitations you haven't replied to out of upcoming meetings, reminders, and call matching."
             }
+            Self::MeetCalendarAccount => {
+                "Join Google Meet calls in the Google account of the meeting's calendar, for browsers signed in to more than one."
+            }
             Self::VoicePrompt => {
                 "Say \"rewrite this\" and then what you want. Hex redoes the text with the mode's AI model."
             }
@@ -443,7 +451,13 @@ impl Feature {
                 "Record an area, a window or an entire screen with optional audio"
             }
             Self::ScreenshotAutoClose => {
-                "Close each screenshot card in the corner by itself after five seconds, unless your pointer is on it"
+                "Close each screenshot card in the corner by itself after 30 seconds, unless your pointer is on it"
+            }
+            Self::ScreenshotCopyCloses => {
+                "Copying an edited screenshot closes the editor and dismisses its card in the corner"
+            }
+            Self::RecordingShiftInk => {
+                "While recording the screen, hold Shift and move the pointer to draw quick ink, without clicking"
             }
             Self::HideMeetingMenuBarTimer => {
                 "Show only Hex's recording icon in the menu bar while a meeting records, without the elapsed time beside it"
@@ -462,7 +476,7 @@ impl Feature {
             }
             Self::MeetingShortcut => "Start or stop recording a meeting with a keyboard shortcut",
             Self::UnifiedCapture => {
-                "One capture bar for screenshots and recordings, a finer crosshair, Shift to annotate, and a Trash target for cards"
+                "One capture bar for screenshots and recordings, a finer crosshair, and Shift to annotate"
             }
             Self::ClassicIndicator => {
                 "Show Hex's classic slim red recording bar instead of the dot indicator"
@@ -535,6 +549,12 @@ impl Feature {
                 "Read text from the focused window screenshot with local OCR and add it as dictation context"
             }
             Self::KeyboardShortcuts => "List available shortcuts. Requires New settings window.",
+            Self::RefinedNavigation => {
+                "Underline rail in Labs, drill-in Settings, and anchored split dividers"
+            }
+            Self::RemoteDictation => {
+                "Add OpenCode Console, a Custom API, local OpenCode, or Remote OpenCode as a speech backend for Dictation and Annotate"
+            }
         }
     }
 }

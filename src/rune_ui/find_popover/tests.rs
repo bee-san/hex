@@ -29,11 +29,12 @@ impl Drop for RestoreLanguage {
 /// Shows `pane` as a result would, its settings view included.
 fn show(rt: &mut Runtime<Ui>, pane: Pane) {
     rt.update(move |ui, tx| {
+        ui.close_modal();
         ui.select_pane(pane, tx);
         match pane {
             Pane::Meetings => meetings::select_view(ui, meetings::View::Settings, tx),
             #[cfg(hex_capture)]
-            Pane::Annotate => scrawl::select_view(ui, scrawl::View::Settings, tx),
+            Pane::Capture => capture::select_view(ui, scrawl::View::Settings, tx),
             _ => {}
         }
     });
@@ -214,7 +215,7 @@ fn capture_shortcuts_focus_their_own_recorders_without_editing() {
             "region hotkey",
         ),
     ] {
-        let link = Link::Setting(Pane::Screenshots, key);
+        let link = Link::Setting(Pane::Capture, key);
         assert_eq!(top(&all, title), Some(link));
         let entry = all.iter().find(|entry| entry.link == link).unwrap();
         assert_eq!(entry.section, Some(tr("Shortcuts")));

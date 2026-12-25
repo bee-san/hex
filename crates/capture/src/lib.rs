@@ -7,6 +7,7 @@ pub use scrawl_router::{
 };
 
 pub mod agent_context;
+pub(crate) mod annotated_context;
 pub mod audio;
 pub mod autocrop;
 pub mod ax;
@@ -17,6 +18,7 @@ pub mod handoff;
 #[cfg_attr(target_os = "linux", path = "linux/helper.rs")]
 pub mod helper;
 pub mod hosted_input;
+pub mod hud_fx;
 pub mod keyframes;
 #[cfg(target_os = "linux")]
 pub mod linux;

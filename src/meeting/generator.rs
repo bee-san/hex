@@ -15,6 +15,9 @@ use crate::app_settings::MeetingSummaries;
 use crate::desktop::agent_api;
 use crate::dictation::processor::Model;
 
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub(crate) mod plain;
+
 /// OpenCode's models take far more than any excerpt Hex sends.
 const OPENCODE_CONTEXT_TOKENS: usize = 32_000;
 

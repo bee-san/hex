@@ -25,6 +25,8 @@ impl Feature {
                     | Self::AnnotateRepeatSend
                     | Self::AnnotateArrowSuggestions
                     | Self::ScreenshotAutoClose
+                    | Self::ScreenshotCopyCloses
+                    | Self::RecordingShiftInk
                     | Self::UnifiedCapture
             )
     }
@@ -77,8 +79,9 @@ fn catalog_json() -> String {
             })
         })
         .collect();
-    let mut json = serde_json::to_string_pretty(&serde_json::json!({ "labs": labs }))
-        .expect("the catalog serializes");
+    let mut value = serde_json::json!({ "labs": labs });
+    crate::app_settings::sort_keys(&mut value);
+    let mut json = serde_json::to_string_pretty(&value).expect("the catalog serializes");
     json.push('\n');
     json
 }
@@ -144,6 +147,8 @@ mod tests {
             Feature::AnnotateRepeatSend,
             Feature::AnnotateArrowSuggestions,
             Feature::ScreenshotAutoClose,
+            Feature::ScreenshotCopyCloses,
+            Feature::RecordingShiftInk,
             Feature::UnifiedCapture,
         ] {
             assert!(!feature.on_the_web(), "{}", feature.name());
