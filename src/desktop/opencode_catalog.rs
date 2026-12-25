@@ -6,6 +6,7 @@ use std::sync::mpsc::{Receiver, sync_channel};
 use std::thread;
 use std::time::Duration;
 
+use crate::desktop::agent_api::{self, named};
 use crate::desktop::i18n::tr;
 use crate::dictation::processor::ModelCatalog;
 
@@ -48,12 +49,14 @@ pub(crate) fn opencode_unavailable_copy(
     let meeting = matches!(feature, OpenCodeFeature::MeetingSummary);
     match state {
         ModelCatalogState::Loading => Some(OpenCodeUnavailableCopy {
-            reason: tr("Checking for OpenCode"),
-            title: tr("Checking for OpenCode"),
+            reason: named(tr("Checking for OpenCode")),
+            title: named(tr("Checking for OpenCode")),
             description: if meeting {
-                tr("Summary models show once Hex connects to OpenCode.")
+                named(tr("Summary models show once Hex connects to OpenCode."))
             } else {
-                tr("OpenCode transformation will be available after Hex connects to OpenCode.")
+                named(tr(
+                    "OpenCode transformation will be available after Hex connects to OpenCode.",
+                ))
             },
             error: None,
             can_retry: false,
@@ -61,12 +64,14 @@ pub(crate) fn opencode_unavailable_copy(
             can_open_setup: false,
         }),
         ModelCatalogState::NotRunning => Some(OpenCodeUnavailableCopy {
-            reason: tr("OpenCode isn't running"),
-            title: tr("OpenCode isn't running"),
+            reason: named(tr("OpenCode isn't running")),
+            title: named(tr("OpenCode isn't running")),
             description: if meeting {
-                tr("Start OpenCode to choose a summary model. Hex keeps the saved one.")
+                named(tr(
+                    "Start OpenCode to choose a summary model. Hex keeps the saved one.",
+                ))
             } else {
-                tr("Install or start OpenCode to transform dictated text.")
+                named(tr("Install or start OpenCode to transform dictated text."))
             },
             error: None,
             can_retry: true,
@@ -74,9 +79,9 @@ pub(crate) fn opencode_unavailable_copy(
             can_open_setup: true,
         }),
         ModelCatalogState::Failed(error) => Some(OpenCodeUnavailableCopy {
-            reason: tr("OpenCode is unavailable"),
-            title: tr("OpenCode is unavailable"),
-            description: tr("Hex could not load the OpenCode model catalog."),
+            reason: named(tr("OpenCode is unavailable")),
+            title: named(tr("OpenCode is unavailable")),
+            description: named(tr("Hex could not load the OpenCode model catalog.")),
             error: Some(error.clone()),
             can_retry: true,
             retry_label: tr("Retry"),
@@ -100,7 +105,12 @@ fn bounded_opencode_error(error: &str) -> String {
 pub(crate) fn start_model_catalog_load() -> Receiver<ModelCatalogState> {
     let (sender, receiver) = sync_channel(1);
     thread::spawn(move || {
-        let state = match crate::dictation::processor::load_model_catalog() {
+        let loaded = if agent_api::on() {
+            agent_api::load_catalog().map(Some)
+        } else {
+            crate::dictation::processor::load_model_catalog()
+        };
+        let state = match loaded {
             Ok(Some(catalog)) => ModelCatalogState::Loaded(catalog),
             Ok(None) => ModelCatalogState::NotRunning,
             Err(error) => {
@@ -164,7 +174,7 @@ pub(crate) fn open_opencode_docs() {
 pub(crate) enum ModelDefault {
     /// Hex's own ranked pick, which OpenCode would not choose by itself.
     Automatic,
-    /// OpenCode's own default model.
+    /// OpenCode's own default model, or the agent API's (`agent_model`).
     OpenCode,
 }
 
@@ -236,6 +246,9 @@ fn model_id(key: &str) -> &str {
 pub(crate) fn provider_label(provider: &str) -> String {
     if provider.eq_ignore_ascii_case("opencode") {
         return "OpenCode".into();
+    }
+    if provider == agent_api::PROVIDER {
+        return "API".into();
     }
     provider
         .split(['-', '_'])

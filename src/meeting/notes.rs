@@ -511,7 +511,13 @@ fn notes_footer_for(writer: Option<&NotesWriter>, details: &str, without_a_write
             format!("Written on this Mac by Apple Intelligence; {details}")
         }
         Some(NotesWriter::OpenCode { model: Some(model) }) => {
-            format!("Written by {model} through OpenCode; {details}")
+            let api = model
+                .strip_prefix(crate::desktop::agent_api::PROVIDER)
+                .and_then(|rest| rest.strip_prefix('/'));
+            match api {
+                Some(model) => format!("Written by {model}; {details}"),
+                None => format!("Written by {model} through OpenCode; {details}"),
+            }
         }
         Some(NotesWriter::OpenCode { model: None }) => {
             format!("Written by OpenCode's default model; {details}")
@@ -1656,6 +1662,14 @@ mod tests {
         let block = render_notes_block(&notes);
         assert!(block.contains("Written by openai/gpt-5 through OpenCode"));
         assert!(!block.contains("Apple Intelligence") && !block.contains("this Mac"));
+
+        // The agent API's models went nowhere near OpenCode.
+        let api = NotesWriter::OpenCode {
+            model: Some("agent-api/anthropic/claude-haiku-4.5".into()),
+        };
+        let footer = notes_file_footer(Some(&api));
+        assert!(footer.starts_with("Written by anthropic/claude-haiku-4.5;"));
+        assert!(!footer.contains("OpenCode"));
 
         // The manifest keeps the writer and model, and older notes still read.
         let json = serde_json::to_value(&notes).unwrap();

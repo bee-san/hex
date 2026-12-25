@@ -1,5 +1,8 @@
 # OpenCode V2 Compatibility
 
+OpenCode is the default agent backend. An OpenAI-compatible API can stand in for it:
+[`agent-backends.md`](agent-backends.md). Nothing below applies while it does.
+
 ## Reference Baseline
 
 Hex targets the OpenCode V2 HTTP service contract ([official V2 API reference](https://opencode.ai/v2/docs/api/), verified from OpenCode commit [`6c392355`](https://github.com/anomalyco/opencode/tree/6c392355dd6c4f15889d28273c6e3dbf69c4548c) onward across loopback registration, catalog reads, and generation with 1 MB JSON bodies, cancellation, and deadline expiry).

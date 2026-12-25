@@ -29,6 +29,56 @@ impl DeliveryMode {
     }
 }
 
+/// Which service answers agent requests (`agentBackend` / `capture.routing.agent_backend`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AgentBackend {
+    /// A running OpenCode V2 service, on this computer or over SSH.
+    #[default]
+    OpenCode,
+    /// Any endpoint that speaks OpenAI's `/chat/completions` ([`crate::openai`]).
+    OpenAi,
+}
+
+impl AgentBackend {
+    pub const ALL: [Self; 2] = [Self::OpenCode, Self::OpenAi];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::OpenCode => "opencode",
+            Self::OpenAi => "openai",
+        }
+    }
+
+    pub fn parse(text: &str) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|backend| text.trim().eq_ignore_ascii_case(backend.label()))
+    }
+}
+
+/// An API key. It saves and loads as plain text, and never prints: `{:?}` is `[redacted]`.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct Secret(String);
+
+impl Secret {
+    pub fn new(text: impl Into<String>) -> Self {
+        Self(text.into())
+    }
+
+    /// The key itself, for the one header it goes in.
+    pub fn expose(&self) -> &str {
+        &self.0
+    }
+}
+
+impl std::fmt::Debug for Secret {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("[redacted]")
+    }
+}
+
 /// The router's settings. Scrawl keeps them in `~/.config/scrawl/config.json`
 /// ([`parse_scrawl_config`] reads that file's text); a host may keep them anywhere.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -77,6 +127,27 @@ pub struct RouterConfig {
     /// default `opencode`).
     #[serde(alias = "agent_opencode")]
     pub agent_opencode: Option<String>,
+    /// Which service answers agent requests (`agentBackend` / `capture.routing.agent_backend`,
+    /// default `opencode`).
+    #[serde(alias = "agent_backend")]
+    pub agent_backend: AgentBackend,
+    /// The OpenAI-compatible endpoint, such as `http://localhost:11434/v1` (`agentApiBaseUrl` /
+    /// `capture.routing.agent_api_base_url`). Read only with the `openai` backend, like the
+    /// three below.
+    #[serde(alias = "agent_api_base_url")]
+    pub agent_api_base_url: Option<String>,
+    /// The endpoint's API key, sent as a bearer token (`agentApiKey` /
+    /// `capture.routing.agent_api_key`). Absent for servers that need none.
+    #[serde(alias = "agent_api_key", skip_serializing_if = "Option::is_none")]
+    pub agent_api_key: Option<Secret>,
+    /// The environment variable that holds the key instead (`agentApiKeyEnv` /
+    /// `capture.routing.agent_api_key_env`), so no settings file has to.
+    #[serde(alias = "agent_api_key_env")]
+    pub agent_api_key_env: Option<String>,
+    /// The model asked when nothing names another (`agentModel` /
+    /// `capture.routing.agent_model`).
+    #[serde(alias = "agent_model")]
+    pub agent_model: Option<String>,
     /// Whether a capture of a dev site goes straight to its session (top-level `autoSend`,
     /// default on).
     pub send_captures: bool,
@@ -100,6 +171,11 @@ impl Default for RouterConfig {
             jev_api_key: None,
             agent_host: None,
             agent_opencode: None,
+            agent_backend: AgentBackend::default(),
+            agent_api_base_url: None,
+            agent_api_key: None,
+            agent_api_key_env: None,
+            agent_model: None,
             send_captures: true,
         }
     }
@@ -142,11 +218,13 @@ impl RouterConfig {
             .collect()
     }
 
-    /// `agent_host` when it's safe to pass to `ssh`.
+    /// `agent_host` when it's safe to pass to `ssh`. The `openai` backend has none: it is
+    /// reached at its own URL.
     pub fn agent_host(&self) -> Option<&str> {
         self.agent_host
             .as_deref()
             .filter(|h| safe_word(h) && !h.starts_with('-'))
+            .filter(|_| self.agent_backend == AgentBackend::OpenCode)
     }
 
     /// Configured `agent_opencode` when it's safe to run on the agent host.
@@ -162,7 +240,9 @@ impl RouterConfig {
     }
 
     /// Applies `HEX_AGENT_HOST` and `HEX_AGENT_OPENCODE` with highest precedence,
-    /// falling back silently to `SCRAWL_AGENT_HOST` and `SCRAWL_AGENT_OPENCODE`.
+    /// falling back silently to `SCRAWL_AGENT_HOST` and `SCRAWL_AGENT_OPENCODE`, and
+    /// `HEX_AGENT_BACKEND`, `HEX_AGENT_API_URL`, `HEX_AGENT_API_KEY` and `HEX_AGENT_MODEL`.
+    /// A backend that isn't one leaves the saved one.
     pub fn apply_agent_env(&mut self) {
         self.apply_agent_env_with(|name| std::env::var(name).ok());
     }
@@ -177,6 +257,54 @@ impl RouterConfig {
         {
             self.agent_opencode = Some(opencode);
         }
+        if let Some(backend) = first_nonempty(&get, &[HEX_AGENT_BACKEND_ENV]) {
+            match AgentBackend::parse(&backend) {
+                Some(backend) => self.agent_backend = backend,
+                None => crate::env::log(format!(
+                    "agent: {HEX_AGENT_BACKEND_ENV} isn't \"opencode\" or \"openai\"; using {}",
+                    self.agent_backend.label()
+                )),
+            }
+        }
+        if let Some(url) = first_nonempty(&get, &[HEX_AGENT_API_URL_ENV]) {
+            self.agent_api_base_url = Some(url);
+        }
+        // The key for this process, ahead of a saved one and of the variable settings name.
+        if let Some(key) = first_nonempty(&get, &[HEX_AGENT_API_KEY_ENV]) {
+            self.agent_api_key = Some(Secret(key));
+            self.agent_api_key_env = None;
+        }
+        if let Some(model) = first_nonempty(&get, &[HEX_AGENT_MODEL_ENV]) {
+            self.agent_model = Some(model);
+        }
+    }
+
+    /// The key to send: the variable `agent_api_key_env` names, else the saved one. `None` when
+    /// neither is given. A named variable that isn't set, with no saved key, is an error, since
+    /// the server's own refusal wouldn't say why.
+    pub fn resolve_api_key(&self, get: impl Fn(&str) -> Option<String>) -> Result<Option<Secret>> {
+        let named = self
+            .agent_api_key_env
+            .as_deref()
+            .map(str::trim)
+            .filter(|name| !name.is_empty());
+        if let Some(name) = named
+            && let Some(key) = first_nonempty(&get, &[name])
+        {
+            return Ok(Some(Secret(key)));
+        }
+        let saved = self
+            .agent_api_key
+            .as_ref()
+            .map(|key| key.0.trim())
+            .filter(|key| !key.is_empty())
+            .map(Secret::new);
+        if saved.is_none()
+            && let Some(name) = named
+        {
+            anyhow::bail!("{name} isn't set where Hex runs");
+        }
+        Ok(saved)
     }
 
     /// Whether Jev is asked: both experiments on.
@@ -257,6 +385,10 @@ pub const HEX_AGENT_HOST_ENV: &str = "HEX_AGENT_HOST";
 pub const SCRAWL_AGENT_HOST_ENV: &str = "SCRAWL_AGENT_HOST";
 pub const HEX_AGENT_OPENCODE_ENV: &str = "HEX_AGENT_OPENCODE";
 pub const SCRAWL_AGENT_OPENCODE_ENV: &str = "SCRAWL_AGENT_OPENCODE";
+pub const HEX_AGENT_BACKEND_ENV: &str = "HEX_AGENT_BACKEND";
+pub const HEX_AGENT_API_URL_ENV: &str = "HEX_AGENT_API_URL";
+pub const HEX_AGENT_API_KEY_ENV: &str = "HEX_AGENT_API_KEY";
+pub const HEX_AGENT_MODEL_ENV: &str = "HEX_AGENT_MODEL";
 
 fn first_nonempty(get: &impl Fn(&str) -> Option<String>, names: &[&str]) -> Option<String> {
     names.iter().find_map(|name| {
@@ -282,6 +414,13 @@ pub fn env_agent_opencode() -> Option<String> {
         &[HEX_AGENT_OPENCODE_ENV, SCRAWL_AGENT_OPENCODE_ENV],
     )
     .filter(|c| safe_word(c) && !c.starts_with('-'))
+}
+
+/// Whether `text` can name an environment variable. A key pasted in its place usually can't.
+pub fn variable_name(text: &str) -> bool {
+    !text.starts_with(|c: char| c.is_ascii_digit())
+        && !text.is_empty()
+        && text.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
 }
 
 /// Safe to put unquoted in a remote shell command (host names, `~/bin/tool` paths).
@@ -357,6 +496,19 @@ fn router_config_from_value(
     config.jev_api_key = text(root, "jevApiKey", warnings);
     config.agent_host = text(root, "agentHost", warnings);
     config.agent_opencode = text(root, "agentOpencode", warnings);
+    match root.get("agentBackend") {
+        None | Some(Value::Null) => {}
+        Some(value) => match value.as_str().and_then(AgentBackend::parse) {
+            Some(backend) => config.agent_backend = backend,
+            None => warnings.push(format!(
+                "config.json: agentBackend {value} isn't \"opencode\" or \"openai\"; using OpenCode"
+            )),
+        },
+    }
+    config.agent_api_base_url = text(root, "agentApiBaseUrl", warnings);
+    config.agent_api_key = secret(root, "agentApiKey", warnings);
+    config.agent_api_key_env = text(root, "agentApiKeyEnv", warnings);
+    config.agent_model = text(root, "agentModel", warnings);
     match root.get("autoSend") {
         None | Some(Value::Null) => {}
         Some(Value::Bool(on)) => config.send_captures = *on,
@@ -386,6 +538,22 @@ fn text(
             warnings.push(format!(
                 "config.json: ignoring \"{key}\": {other} (expected text)"
             ));
+            None
+        }
+    }
+}
+
+/// [`text`] for a key: a warning never quotes what it dropped.
+fn secret(
+    root: &serde_json::Map<String, Value>,
+    key: &str,
+    warnings: &mut Vec<String>,
+) -> Option<Secret> {
+    match root.get(key)? {
+        Value::String(s) => Some(Secret::new(s.clone())),
+        Value::Null => None,
+        _ => {
+            warnings.push(format!("config.json: ignoring \"{key}\" (expected text)"));
             None
         }
     }
@@ -513,11 +681,13 @@ pub struct RouterDirs {
     pub eval: Option<PathBuf>,
     /// Captures (`*.hexannotation` or `*.scrawl`): bundle IDs resolve here, and `eval` replays them.
     pub captures: Option<PathBuf>,
+    /// The `openai` backend's conversations (`<session>/session.json`, 0600).
+    pub sessions: Option<PathBuf>,
 }
 
 impl RouterDirs {
     /// Private router layout under `router`: `decisions/`, `outbox/`, `deliveries/`, `retries/`,
-    /// `learned.json` and `eval/`, with the log and captures where the host says.
+    /// `learned.json`, `eval/` and `sessions/`, with the log and captures where the host says.
     pub fn under(router: &Path, log: Option<PathBuf>, captures: Option<PathBuf>) -> Self {
         Self {
             decisions: Some(router.join("decisions")),
@@ -528,6 +698,7 @@ impl RouterDirs {
             log,
             eval: Some(router.join("eval")),
             captures,
+            sessions: Some(router.join("sessions")),
         }
     }
 }
@@ -754,6 +925,115 @@ mod tests {
             serde_json::from_str::<RouterConfig>("{}").unwrap(),
             RouterConfig::default()
         );
+    }
+
+    #[test]
+    fn the_agent_backend_is_opencode_unless_set() {
+        let config = parse_scrawl_config("{}");
+        assert_eq!(config, RouterConfig::default());
+        assert_eq!(config.agent_backend, AgentBackend::OpenCode);
+        let saved = serde_json::to_value(&config).unwrap();
+        assert_eq!(saved["agentBackend"], "opencode");
+        assert_eq!(saved.get("agentApiKey"), None, "no key, no field");
+        // Settings saved before there was a choice.
+        let old: RouterConfig = serde_json::from_str(r#"{"agentHost":"box"}"#).unwrap();
+        assert_eq!(old.agent_backend, AgentBackend::OpenCode);
+        assert_eq!(old.agent_host(), Some("box"));
+    }
+
+    #[test]
+    fn an_openai_backend_is_read_and_saves_as_it_was() {
+        let text = r#"{"agentBackend":"openai","agentApiBaseUrl":"http://localhost:11434/v1",
+            "agentApiKey":"sk-test-secret","agentApiKeyEnv":"MY_KEY","agentModel":"qwen3:8b"}"#;
+        let (config, warnings) = parse_scrawl_config_with_warnings(text);
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert_eq!(config.agent_backend, AgentBackend::OpenAi);
+        assert_eq!(config.agent_model.as_deref(), Some("qwen3:8b"));
+        assert_eq!(config.agent_api_key_env.as_deref(), Some("MY_KEY"));
+        let saved = serde_json::to_string(&config).unwrap();
+        assert_eq!(
+            serde_json::from_str::<RouterConfig>(&saved).unwrap(),
+            config
+        );
+        let snake: RouterConfig = serde_json::from_str(
+            r#"{"agent_backend":"openai","agent_api_base_url":"http://x/v1","agent_model":"m"}"#,
+        )
+        .unwrap();
+        assert_eq!(snake.agent_backend, AgentBackend::OpenAi);
+        assert_eq!(snake.agent_api_base_url.as_deref(), Some("http://x/v1"));
+    }
+
+    #[test]
+    fn a_key_never_prints() {
+        let text = r#"{"agentApiKey":"sk-test-secret"}"#;
+        let config = parse_scrawl_config(text);
+        assert_eq!(
+            config.agent_api_key.as_ref().unwrap().expose(),
+            "sk-test-secret"
+        );
+        let printed = format!("{config:?} {config:#?}");
+        assert!(!printed.contains("sk-test"), "{printed}");
+        assert!(printed.contains("[redacted]"));
+        let (config, warnings) =
+            parse_scrawl_config_with_warnings(r#"{"agentApiKey":["sk-test-secret"]}"#);
+        assert_eq!(config.agent_api_key, None);
+        assert_eq!(warnings.len(), 1);
+        assert!(!warnings[0].contains("sk-test"), "{warnings:?}");
+    }
+
+    #[test]
+    fn an_unknown_backend_keeps_opencode_and_says_so() {
+        let (config, warnings) = parse_scrawl_config_with_warnings(r#"{"agentBackend":"llama"}"#);
+        assert_eq!(config.agent_backend, AgentBackend::OpenCode);
+        assert_eq!(warnings.len(), 1);
+        let mut config = RouterConfig {
+            agent_backend: AgentBackend::OpenAi,
+            ..RouterConfig::default()
+        };
+        config.apply_agent_env_with(|name| (name == HEX_AGENT_BACKEND_ENV).then(|| "llama".into()));
+        assert_eq!(config.agent_backend, AgentBackend::OpenAi);
+    }
+
+    #[test]
+    fn hex_agent_api_env_precedes_config() {
+        let mut config = parse_scrawl_config(
+            r#"{"agentApiBaseUrl":"http://saved/v1","agentApiKeyEnv":"MY_KEY","agentModel":"saved"}"#,
+        );
+        config.apply_agent_env_with(|name| {
+            Some(
+                match name {
+                    HEX_AGENT_BACKEND_ENV => " OpenAI ",
+                    HEX_AGENT_API_URL_ENV => "http://env/v1",
+                    HEX_AGENT_API_KEY_ENV => "sk-env",
+                    HEX_AGENT_MODEL_ENV => "env-model",
+                    _ => return None,
+                }
+                .to_owned(),
+            )
+        });
+        assert_eq!(config.agent_backend, AgentBackend::OpenAi);
+        assert_eq!(config.agent_api_base_url.as_deref(), Some("http://env/v1"));
+        assert_eq!(config.agent_model.as_deref(), Some("env-model"));
+        let key = config.resolve_api_key(|_| Some("sk-named".into())).unwrap();
+        assert_eq!(key.unwrap().expose(), "sk-env");
+    }
+
+    #[test]
+    fn a_key_comes_from_the_variable_named_then_the_saved_one() {
+        let mut config = RouterConfig::default();
+        assert_eq!(config.resolve_api_key(|_| None).unwrap(), None);
+        config.agent_api_key = Some(Secret::new(" sk-saved\n"));
+        let saved = config.resolve_api_key(|_| None).unwrap().unwrap();
+        assert_eq!(saved.expose(), "sk-saved");
+        config.agent_api_key_env = Some("MY_KEY".into());
+        let get = |name: &str| (name == "MY_KEY").then(|| "sk-named".to_owned());
+        let named = config.resolve_api_key(get).unwrap().unwrap();
+        assert_eq!(named.expose(), "sk-named");
+        let saved = config.resolve_api_key(|_| None).unwrap().unwrap();
+        assert_eq!(saved.expose(), "sk-saved");
+        config.agent_api_key = None;
+        let error = config.resolve_api_key(|_| None).unwrap_err().to_string();
+        assert!(error.contains("MY_KEY isn't set"), "{error}");
     }
 
     #[test]

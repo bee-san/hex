@@ -7,6 +7,7 @@
 //! heard no speech. Nothing here launches Hex except `start` and `restart`.
 
 use std::io::Write;
+mod agent;
 pub(crate) mod annotate_read;
 mod completions;
 mod embedded;
@@ -213,6 +214,12 @@ pub enum ControlCli {
     Annotate {
         #[command(subcommand)]
         command: CaptureCommand,
+    },
+    /// Use any OpenAI-compatible API in OpenCode's place: its key, its
+    /// models, and the conversations Hex keeps for it.
+    Agent {
+        #[command(subcommand)]
+        command: agent::AgentCommand,
     },
     /// Print a shell completion script for `hex` (bash, zsh, fish, elvish,
     /// or PowerShell).
@@ -575,6 +582,7 @@ pub fn run(command: ControlCli, top_level: impl FnOnce() -> clap::Command) -> u8
         ControlCli::Labs { command } => report(crate::labs::run(command.as_ref())),
         ControlCli::Experiments { .. } => report(crate::labs::run_retired_experiments()),
         ControlCli::Annotate { command } => capture(command),
+        ControlCli::Agent { command } => agent::run(command),
     }
 }
 

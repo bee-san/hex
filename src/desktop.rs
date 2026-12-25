@@ -1,4 +1,5 @@
 pub(crate) mod activity;
+pub(crate) mod agent_api;
 pub(crate) mod background_process;
 #[cfg_attr(any(target_os = "linux", target_os = "windows"), allow(dead_code))]
 pub(crate) mod events;

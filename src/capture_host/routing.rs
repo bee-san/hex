@@ -187,13 +187,7 @@ pub enum RouteDelivery {
 /// Never reads `~/.config/scrawl/config.json`.
 pub fn router() -> Router {
     let settings = crate::app_settings::capture_settings();
-    let config = if cfg!(test) {
-        settings.routing.config().clone()
-    } else {
-        settings
-            .routing
-            .effective_config_with(None, |name| std::env::var(name).ok())
-    };
+    let config = crate::desktop::agent_api::router_config(&settings);
     let dirs = crate::app_paths::support_dir()
         .map(|support| {
             let router = support.join("annotation-router");
@@ -214,6 +208,7 @@ pub fn router() -> Router {
         })
         .with_summary(scrawl_capture::sketch::summary_markdown)
         .with_https(opencode::https_post)
+        .with_https_open(crate::desktop::agent_api::https_open)
         .with_png(scrawl_capture::contact_sheet::as_png);
     if cfg!(test) {
         router

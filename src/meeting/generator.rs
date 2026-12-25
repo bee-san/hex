@@ -12,6 +12,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 use crate::app_settings::MeetingSummaries;
+use crate::desktop::agent_api;
 use crate::dictation::processor::Model;
 
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
@@ -94,6 +95,11 @@ enum Writer {
 /// back to OpenCode. Looking for OpenCode asks its running service over
 /// loopback, so call this off the UI thread.
 fn writer() -> Result<Writer, String> {
+    if agent_api::on() && crate::app_settings::meeting_summaries() == MeetingSummaries::OpenCode {
+        // The agent API stands in for OpenCode; a failed request says more
+        // than asking it ahead would.
+        return agent_api::ready().map(|()| Writer::OpenCode);
+    }
     decide(
         crate::app_settings::meeting_summaries(),
         on_this_mac,
@@ -307,13 +313,13 @@ pub(crate) fn parse_model(saved: &str) -> Option<(&str, &str)> {
 }
 
 /// The model meeting notes must use: the saved `provider/model`, when it
-/// is valid.
+/// is valid and of the backend in use.
 fn summary_model() -> Option<Model> {
     let saved = SUMMARY_MODEL
         .read()
         .unwrap_or_else(|error| error.into_inner())
         .clone()?;
-    let (provider, id) = parse_model(&saved)?;
+    let (provider, id) = parse_model(&saved).filter(|_| agent_api::key_fits(saved.trim()))?;
     Some(Model {
         provider: provider.into(),
         id: id.into(),
@@ -330,12 +336,13 @@ fn parse_json<T: DeserializeOwned>(text: &str) -> Result<T, GenerationError> {
         (Some(start), Some(end)) if start < end => &text[start..=end],
         _ => {
             return Err(GenerationError::Failed(
-                "OpenCode answered without JSON".into(),
+                agent_api::named("OpenCode answered without JSON").into(),
             ));
         }
     };
     serde_json::from_str(object).map_err(|error| {
-        GenerationError::Failed(format!("OpenCode answered invalid JSON: {error}"))
+        let what = agent_api::named("OpenCode answered invalid JSON");
+        GenerationError::Failed(format!("{what}: {error}"))
     })
 }
 

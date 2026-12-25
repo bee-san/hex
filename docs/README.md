@@ -24,6 +24,7 @@ Start with the document for your task.
 - [`remote-dictation.md`](remote-dictation.md): Remote Dictation's four backends (OpenCode Console, Custom API, local OpenCode, Remote OpenCode), explicit `remote_transcription.use_for` routing alongside the local model, session/catalog/balance rules, context attachments, and which routes stay local.
 - [`hex-annotation.md`](hex-annotation.md): `.hexannotation` v1 package format, legacy `.scrawl` discovery, and router boundaries.
 - [`opencode-compatibility.md`](opencode-compatibility.md): OpenCode loopback service discovery (including Windows WSL) and HTTP generation contract.
+- [`agent-backends.md`](agent-backends.md): any OpenAI-compatible API in OpenCode's place: settings, conversations, and wire contract.
 - [`specs/local-transcription-service.md`](specs/local-transcription-service.md): embedded local transcription service protocol and host lifecycle guarantees.
 - [`specs/hex-words.md`](specs/hex-words.md): cross-platform `.hexwords` v1 vocabulary and word-replacement file spec.
 - [`perf.md`](perf.md): strobe benchmark harness and isolated desktop benchmark cases.

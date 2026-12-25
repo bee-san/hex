@@ -6,6 +6,7 @@ use color_eyre::eyre::{Result, WrapErr, eyre};
 use serde::{Deserialize, Serialize};
 
 use crate::app_settings::DictationStyle;
+use crate::desktop::agent_api;
 use crate::desktop::opencode_service::Service;
 use crate::dictation::context::{ContextSelector, ContextSnapshot};
 use crate::dictation::numbers::numbers_only;
@@ -856,6 +857,9 @@ pub(crate) fn generate_text(
     cancelled: &AtomicBool,
 ) -> Result<Generated> {
     let started = Instant::now();
+    if agent_api::on() {
+        return agent_api::generate(prompt, None, started, deadline, cancelled);
+    }
     let service = generation_service(started, deadline, cancelled)?;
     generate_default_model(prompt, &service, started, deadline, cancelled)
 }
@@ -901,6 +905,7 @@ fn generate_observed(
     profile_name: &str,
     started: Instant,
 ) -> (Option<String>, ProcessingObservation) {
+    let model = model.filter(|model| agent_api::fits(model));
     observed(
         generate_cancellable(prompt, model, deadline, cancelled),
         model,
@@ -1042,9 +1047,9 @@ fn recommended_variant_for_choice(choice: &ModelChoice) -> Option<&str> {
 }
 
 /// Providers that wrap a model in a local agent harness instead of calling
-/// its API directly. Each request pays that harness's startup, so they stay
-/// selectable but are never picked automatically (#1954).
-const AGENT_HARNESS_PROVIDERS: &[&str] = &["claude-agent"];
+/// its API directly, at the cost of its startup (#1954), and the agent API,
+/// which may bill by the token: selectable, never picked automatically.
+const AGENT_HARNESS_PROVIDERS: &[&str] = &["claude-agent", agent_api::PROVIDER];
 
 fn is_agent_harness_provider(provider: &str) -> bool {
     AGENT_HARNESS_PROVIDERS.contains(&provider)
@@ -1373,6 +1378,9 @@ fn generate_cancellable(
     cancelled: &AtomicBool,
 ) -> Result<Generated> {
     let started = Instant::now();
+    if agent_api::on() {
+        return agent_api::generate(prompt, model, started, deadline, cancelled);
+    }
     let service = generation_service(started, deadline, cancelled)?;
     generate_with_candidates(
         prompt,

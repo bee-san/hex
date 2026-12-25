@@ -788,16 +788,8 @@ impl AppSettings {
             return;
         };
         let mut warnings = Vec::new();
-        let own_host = self.capture.routing.config().agent_host.clone();
-        let own_opencode = self.capture.routing.config().agent_opencode.clone();
-        let mut imported = scrawl_capture::router_config_from_scrawl(&root, &mut warnings);
-        if own_host.is_some() {
-            imported.agent_host = own_host;
-        }
-        if own_opencode.is_some() {
-            imported.agent_opencode = own_opencode;
-        }
-        self.capture.routing = imported.into();
+        let imported = scrawl_capture::router_config_from_scrawl(&root, &mut warnings);
+        self.capture.routing.import(imported);
         // A warning quotes the value it dropped, which may be the Jev key.
         if !warnings.is_empty() {
             tracing::info!(
@@ -3898,6 +3890,13 @@ mod tests {
         assert_ne!(typed, saved);
         let read: AppSettings = serde_json::from_str(&typed).unwrap();
         assert_eq!(read.capture.routing.config().jev_api_key, None);
+        let typed = saved.replace(
+            "\"agentBackend\":",
+            "\"agentApiKey\":\"x\",\"agentBackend\":",
+        );
+        assert_ne!(typed, saved);
+        let read: AppSettings = serde_json::from_str(&typed).unwrap();
+        assert_eq!(read.capture.routing.config().agent_api_key, None);
 
         // Nothing to read keeps the defaults.
         let mut settings = AppSettings::default();

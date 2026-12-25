@@ -25,6 +25,7 @@ use super::models::{self, Target};
 use super::{Menu, Ui};
 use crate::app_settings::{AppSettings, DictationMode};
 use crate::application_catalog::InstalledApplication;
+use crate::desktop::agent_api::named;
 use crate::desktop::file_dialog::{Choice, Dialog, Filter, Pending, Target as DialogTarget};
 use crate::desktop::i18n::{tr, tr_fill, tr_named};
 use crate::desktop::opencode_catalog::OpenCodeFeature;
@@ -1290,7 +1291,7 @@ fn processing(
             p,
             "processing-enabled",
             None,
-            tr("Rewrite with OpenCode"),
+            named(tr("Rewrite with OpenCode")),
         );
         let mut rows = vec![row];
         rows.extend(neutral_voice::row(ui, p));
@@ -1310,16 +1311,16 @@ fn processing(
         })
         .build(p.k)
         .key("processing-toggle")
-        .label(tr("Rewrite with OpenCode"));
+        .label(named(tr("Rewrite with OpenCode")));
     let reason = if can_toggle {
-        Some(tr("Sends the transcript to your OpenCode model"))
+        Some(named(tr("Sends the transcript to your OpenCode model")))
     } else {
         models::unavailable_reason(ui, OpenCodeFeature::Transformation)
     };
     let mut rows = vec![setting_row(
         p,
         "processing-enabled",
-        tr("Rewrite with OpenCode"),
+        named(tr("Rewrite with OpenCode")),
         reason,
         toggle,
     )];
@@ -1357,7 +1358,9 @@ fn processing(
                 )
                 .child(
                     TextArea::new(&ui.modes.editor.prompt)
-                        .placeholder(tr("Describe how OpenCode should rewrite your dictation…"))
+                        .placeholder(named(tr(
+                            "Describe how OpenCode should rewrite your dictation…",
+                        )))
                         .rows(4)
                         .width(None)
                         .return_inserts_newline(true)

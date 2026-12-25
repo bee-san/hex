@@ -371,6 +371,11 @@ struct WireTime {
 }
 
 fn fetch_live_catalog() -> SessionCatalog {
+    // The remote opens sessions in OpenCode's own window; the agent API's
+    // conversations have none.
+    if crate::desktop::agent_api::on() {
+        return SessionCatalog::default();
+    }
     let cancelled = AtomicBool::new(false);
     let Ok(service) =
         crate::desktop::opencode_service::find_cancellable(DISCOVERY_BUDGET, &cancelled)
