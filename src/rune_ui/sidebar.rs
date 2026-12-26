@@ -259,9 +259,9 @@ pub(super) fn pane_header(
     actions: Vec<El>,
 ) -> El {
     // Labs › New settings window: the title and its controls stay where they
-    // are, and the 8 pt under them goes, so the first group starts closer.
+    // are, and the gap under them tightens, so the first group starts closer.
     let (h, top) = if p.rows_v2 {
-        (METRICS.header_h - 8.0, 8.0)
+        (METRICS.header_h - 4.0, 2.0)
     } else {
         (METRICS.header_h, 0.0)
     };
@@ -423,10 +423,18 @@ pub(super) fn sidebar(ui: &Ui, p: Paint, cx: &Cx<Ui>) -> El {
         },
     );
     let whats_new = pane_slot(ui, p, Pane::WhatsNew);
-    // Labs › New settings window: Labs goes last, as in the design.
-    let mut tail = [labs_slot, whats_new];
+    // Labs › New settings window: Labs goes last, as in the design, with a
+    // gap above the tail.
+    let mut tail: Vec<El> = vec![labs_slot, whats_new];
     if p.rows_v2 {
         tail.reverse();
+        tail.insert(
+            0,
+            el().key("nav-tail-gap")
+                .h(sidebar_v2::TAIL_GAP)
+                .w_full()
+                .a11y_hidden(),
+        );
     }
     let nav = lists::source_list(col().key("nav"))
         .children(
@@ -885,16 +893,20 @@ fn nav_slot(
         (METRICS.nav_h, SIDEBAR_PAD, 8.0, p.k.radius.md)
     };
     let radius = tune!(p, nav_radius, corner, radius);
-    let lead = if v2 {
-        sidebar_v2::tile(p, key, glyph).key("icon")
-    } else {
-        icon(glyph, METRICS.icon)
-            .key("icon")
-            .color(if on { c.icon_accent } else { c.icon_muted })
-            .a11y_hidden()
-    };
+    // Labs › New settings window keeps the plain outline icon, lit in the
+    // base ink when selected.
+    let lead = icon(glyph, METRICS.icon)
+        .key("icon")
+        .color(match (v2, on) {
+            (true, true) => c.text_base,
+            (true, false) => c.icon_muted,
+            (false, true) => c.icon_accent,
+            (false, false) => c.icon_muted,
+        })
+        .a11y_hidden();
     let (font, ink) = match (v2, on) {
-        (true, _) => (p.row_title(), p.text()),
+        (true, true) => (p.k.ty.ui_medium.lh(16.0), c.text_base),
+        (true, false) => (p.k.ty.ui, c.text_muted),
         (false, true) => (p.item_title(true), p.text()),
         (false, false) => (p.item_title(false), p.muted()),
     };
@@ -936,7 +948,7 @@ fn nav_slot(
     col()
         .key(format!("{key}-slot"))
         .role("none")
-        .py(if v2 { 0.0 } else { NAV_ROW_GAP / 2.0 })
+        .py(NAV_ROW_GAP / 2.0)
         .hover_group()
         .press_on_down()
         .on_press(press)
