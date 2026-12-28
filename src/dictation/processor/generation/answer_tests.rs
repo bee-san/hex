@@ -64,6 +64,7 @@ fn the_prompt_asks_for_the_form_and_for_fillers_that_mean_something() {
         "you know how the agent can see the screen".into(),
         "I like it".into(),
         "it's, you know, broken".into(),
+        "In this dictation \"you know how\" is part of the sentence".into(),
     ] {
         assert!(prompts[0].contains(&part), "{part}");
     }
@@ -87,6 +88,7 @@ fn the_models_note_and_second_answer_are_not_typed() {
 #[test]
 fn a_dropped_you_know_that_means_something_is_put_back() {
     as_heard(LIGHT, SAID, SECOND);
+    as_heard(&default_mode(), SAID, SECOND);
     as_heard(LIGHT, "do you know where it is", "where is it");
     pastes(LIGHT, "it's, you know, broken", "it's broken");
     pastes(LIGHT, "it was, like, huge", "it was huge");

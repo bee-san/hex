@@ -1,4 +1,3 @@
-use super::light::MEANING;
 use super::*;
 
 const SAID: &str = "you know how hermes agent can see what's on your screen when you use it as a default assistant do you think if you point it at a widget or an app it knows that it can control that and change it or is that something we should try and program in";
@@ -361,7 +360,10 @@ fn a_light_cleanup_keeps_the_speakers_words() {
             "{answer}"
         );
     }
-    assert_eq!(rewrite(SECOND, SAID, LIGHT_MODE), Err(MEANING));
+    // A sentence left whole but for its "you know" is broken in any mode.
+    for instructions in [LIGHT_MODE, DEFAULT] {
+        assert_eq!(rewrite(SECOND, SAID, instructions), Err(MEANING));
+    }
     for (said, text) in [
         ("it's, you know, broken", "it's broken"),
         ("it was, like, huge", "it was huge"),
@@ -371,6 +373,27 @@ fn a_light_cleanup_keeps_the_speakers_words() {
         ("what time is the meeting", "what time is the meeting?"),
     ] {
         survives(said, text, LIGHT_MODE);
+    }
+}
+
+#[test]
+fn the_model_is_told_which_you_know_to_keep() {
+    for (said, kept) in [
+        (SAID, "\"you know how\""),
+        ("so do you know where, exactly, it is", "\"you know where\""),
+    ] {
+        let told = instructions(LIGHT_MODE, said);
+        assert!(
+            told.starts_with(LIGHT_MODE) && told.contains(kept),
+            "{told}"
+        );
+    }
+    for said in [
+        "it's, you know, how it is",
+        "you know what",
+        "it works you know",
+    ] {
+        assert_eq!(instructions(LIGHT_MODE, said), LIGHT_MODE, "{said}");
     }
 }
 

@@ -20,7 +20,7 @@ use crate::dictation::processor::ProcessingObservation;
 
 mod light;
 
-use light::{is_light, strayed};
+use light::{is_light, lost_meaning, meant, strayed};
 
 /// The form both prompts ask for.
 pub(crate) const OPEN: &str = "<paste>";
@@ -31,6 +31,7 @@ const CUT_OFF: &str = "the rewrite was cut off";
 const SEVERAL: &str = "the model answered more than once";
 const NOTE: &str = "the model added a note of its own";
 const TWICE: &str = "the rewrite had the same text twice";
+const MEANING: &str = "the rewrite dropped words that carry meaning";
 
 /// What the model was asked to do, with the mode's own instructions.
 #[derive(Clone, Copy)]
@@ -45,6 +46,18 @@ enum Job<'a> {
 /// One generation's result: its text, when there is one, and what History
 /// records about it.
 type Generation = (Option<String>, ProcessingObservation);
+
+/// A mode's instructions for `said`. Models told to remove "you know" remove
+/// it from "you know how it works" too, unless they are told about that very
+/// one.
+pub(crate) fn instructions<'a>(instructions: &'a str, said: &str) -> Cow<'a, str> {
+    match meant(said).first() {
+        Some(words) => Cow::Owned(format!(
+            "{instructions}\n\nIn this dictation \"{words}\" is part of the sentence, not a filler."
+        )),
+        None => Cow::Borrowed(instructions),
+    }
+}
 
 /// A mode's rewrite of `said`, checked: a refused answer becomes no text, with
 /// the reason as the observation's fallback.
@@ -93,10 +106,14 @@ fn accept(answer: &str, said: &str, job: Job<'_>) -> Result<String, &'static str
         if repeated(&tokens(text)) > repeated(&tokens(said)) + 0.25 {
             return Err(TWICE);
         }
-        if is_light(instructions)
-            && let Some(reason) = strayed(said, text)
-        {
+        let light = is_light(instructions);
+        if light && let Some(reason) = strayed(said, text) {
             return Err(reason);
+        }
+        // A summary or a translation may put it another way; the same words
+        // without it are a broken sentence, whatever the mode asked for.
+        if (light || alike(said, text, 0.8)) && lost_meaning(said, text) {
+            return Err(MEANING);
         }
     }
     Ok(text.to_owned())

@@ -8,7 +8,6 @@ use super::tokens;
 use crate::dictation::apple_cleanup::rejection;
 
 const NUMBER: &str = "a number changed";
-pub(super) const MEANING: &str = "the rewrite dropped words that carry meaning";
 
 /// The words instructions for a light cleanup are made of. Instructions with
 /// any other word may ask for new words, so they get no word check: refusing
@@ -99,29 +98,36 @@ pub(super) fn strayed(said: &str, text: &str) -> Option<&'static str> {
         };
         (said, text) = (Cow::Owned(without(&said)), Cow::Owned(without(&text)));
     }
-    if let Some(reason) = rejection(&said, &text) {
-        return Some(reason);
-    }
-    // "You know how it works" asks something; "it's, you know, broken" and
-    // "you know what" don't.
-    let spaced = format!(
-        " {} ",
-        said.to_lowercase()
-            .split_whitespace()
-            .collect::<Vec<_>>()
-            .join(" ")
-    );
-    let meant: usize = [
-        "how", "where", "when", "why", "who", "which", "whether", "if",
-    ]
-    .iter()
-    .map(|word| spaced.matches(&format!(" you know {word} ")).count())
-    .sum();
-    let kept = tokens(&text)
+    rejection(&said, &text)
+}
+
+/// Every "you know" in `said` that asks about or tells something ("you know
+/// how it works", "do you know where it is"), with the word after it. "It's,
+/// you know, broken" and "you know what" hold none.
+pub(super) fn meant(said: &str) -> Vec<String> {
+    let said = said.to_lowercase();
+    let words: Vec<&str> = said.split_whitespace().collect();
+    words
+        .windows(3)
+        .filter(|words| words[0].ends_with("you") && words[1] == "know")
+        .map(|words| words[2].trim_end_matches(|c: char| !c.is_alphanumeric()))
+        .filter(|word| {
+            matches!(
+                *word,
+                "how" | "where" | "when" | "why" | "who" | "which" | "whether" | "if"
+            )
+        })
+        .map(|word| format!("you know {word}"))
+        .collect()
+}
+
+/// Whether `text` lost a "you know" the sentence needs.
+pub(super) fn lost_meaning(said: &str, text: &str) -> bool {
+    let kept = tokens(text)
         .windows(2)
         .filter(|pair| pair[0] == "you" && pair[1] == "know")
         .count();
-    (kept < meant).then_some(MEANING)
+    kept < meant(said).len()
 }
 
 /// A numbered list of two items or more without its numbers, and without the
