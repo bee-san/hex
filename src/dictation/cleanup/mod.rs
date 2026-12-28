@@ -6,6 +6,7 @@ mod stage;
 mod tagger;
 mod tidy;
 mod v2;
+pub(crate) use guard::after_you_know;
 pub(crate) use v2::eval as cleanup_eval;
 
 #[cfg(test)]

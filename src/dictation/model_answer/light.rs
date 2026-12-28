@@ -6,6 +6,7 @@ use std::collections::HashSet;
 
 use super::tokens;
 use crate::dictation::apple_cleanup::rejection;
+use crate::dictation::cleanup::after_you_know;
 
 const NUMBER: &str = "a number changed";
 
@@ -101,22 +102,12 @@ pub(super) fn strayed(said: &str, text: &str) -> Option<&'static str> {
     rejection(&said, &text)
 }
 
-/// Every "you know" in `said` that asks about or tells something ("you know
-/// how it works", "do you know where it is"), with the word after it. "It's,
-/// you know, broken" and "you know what" hold none.
+/// Every "you know" the sentence needs in `said`, with the word after it.
 pub(super) fn meant(said: &str) -> Vec<String> {
-    let said = said.to_lowercase();
     let words: Vec<&str> = said.split_whitespace().collect();
     words
         .windows(3)
-        .filter(|words| words[0].ends_with("you") && words[1] == "know")
-        .map(|words| words[2].trim_end_matches(|c: char| !c.is_alphanumeric()))
-        .filter(|word| {
-            matches!(
-                *word,
-                "how" | "where" | "when" | "why" | "who" | "which" | "whether" | "if"
-            )
-        })
+        .filter_map(after_you_know)
         .map(|word| format!("you know {word}"))
         .collect()
 }

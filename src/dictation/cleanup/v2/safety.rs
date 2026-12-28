@@ -2,8 +2,9 @@
 //! seam repair, paired-filler guesses or punctuation rescue belongs here.
 //! Only vetoes belong here: a word the model would delete stays when its
 //! immediate context makes it the clause's own words, never a filler (the
-//! quotative "like", and "I mean" right after a subordinator).
-use super::super::guard::ProtectedTerms;
+//! quotative "like", "I mean" right after a subordinator, and "you know"
+//! right before a question word).
+use super::super::guard::{ProtectedTerms, after_you_know};
 use super::decode::Action;
 use super::itn::norm;
 
@@ -139,6 +140,15 @@ fn subordinate_i_mean(words: &[&str], actions: &[Action], i: usize) -> bool {
             norm(words[i - 1]).as_str(),
             "when" | "whenever" | "what" | "whatever" | "if"
         )
+}
+
+/// The start of a filler-tagged "you know" that is the subject and verb of the
+/// clause after it ("do you know where it is"). A repeat the model tagged as a
+/// restart still goes.
+fn clausal_you_know(words: &[&str], actions: &[Action], i: usize) -> bool {
+    actions[i] == Action::DeleteFiller
+        && actions.get(i + 1) == Some(&Action::DeleteFiller)
+        && after_you_know(&words[i..]).is_some()
 }
 
 /// Emphatic auxiliary or transitive verb `"like"` (`"I do like the..."`,
@@ -493,7 +503,7 @@ pub(super) fn enforce(
         } else {
             // Only the two words return; other fillers in the run still go.
             for i in start..end {
-                if subordinate_i_mean(words, actions, i) {
+                if subordinate_i_mean(words, actions, i) || clausal_you_know(words, actions, i) {
                     actions[i..i + 2].fill(Action::Keep);
                     restored += 2;
                 }
@@ -530,6 +540,43 @@ mod tests {
                 assert_eq!(actions, [Action::Keep; 5]);
             }
         }
+    }
+    #[test]
+    fn you_know_before_a_question_word_stays_and_the_filler_goes() {
+        let f = Action::DeleteFiller;
+        for next in [
+            "how", "where", "when", "why", "who", "which", "whether", "if",
+        ] {
+            for (text, at) in [
+                (format!("you know {next} it is"), 0),
+                (format!("Do you know {next} it is?"), 1),
+            ] {
+                let deleted = enforced(&text, &[(at, f), (at + 1, f)]);
+                assert!(!deleted.contains(&true), "{text}");
+            }
+        }
+        for (text, at) in [
+            ("it's, you know, broken", 1),
+            ("it's you know broken", 1),
+            ("You know, when I was young", 0),
+            ("we ship it friday you know", 4),
+        ] {
+            let deleted = enforced(text, &[(at, f), (at + 1, f)]);
+            assert!(deleted[at] && deleted[at + 1], "{text}");
+        }
+        // Only the two words return, and a repeat of them still goes.
+        assert_eq!(
+            enforced("um you know how it works", &[(0, f), (1, f), (2, f)]),
+            [true, false, false, false, false, false]
+        );
+        let r = Action::DeleteRestart;
+        assert_eq!(
+            enforced(
+                "you know how you know how it works",
+                &[(0, r), (1, r), (2, r)]
+            )[..3],
+            [true; 3]
+        );
     }
     #[test]
     fn kernel_is_atomic_and_quotative_check_uses_right_context() {
