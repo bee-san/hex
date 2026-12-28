@@ -156,3 +156,45 @@ pub(super) fn wait_for_generation_retry(
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod answer_tests;
+
+/// A stand-in for the model, so a test runs the whole pipeline without a
+/// service or a network.
+#[cfg(test)]
+pub(super) mod stand_in {
+    use std::cell::RefCell;
+
+    use color_eyre::eyre::eyre;
+
+    use super::super::Generated;
+
+    thread_local! {
+        static ANSWER: RefCell<Option<Result<String, String>>> = const { RefCell::new(None) };
+        static PROMPTS: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+    }
+
+    /// Runs `run` with every generation on this thread answered by `answer`,
+    /// and returns the prompts it was asked with.
+    pub(in super::super) fn with<T>(
+        answer: Result<&str, &str>,
+        run: impl FnOnce() -> T,
+    ) -> (T, Vec<String>) {
+        PROMPTS.take();
+        ANSWER.set(Some(answer.map(str::to_owned).map_err(str::to_owned)));
+        let result = run();
+        ANSWER.set(None);
+        (result, PROMPTS.take())
+    }
+
+    pub(in super::super) fn answer(prompt: &str) -> Option<color_eyre::eyre::Result<Generated>> {
+        let answer = ANSWER.with_borrow(Clone::clone)?;
+        PROMPTS.with_borrow_mut(|prompts| prompts.push(prompt.to_owned()));
+        Some(
+            answer
+                .map(|text| Generated { text, model: None })
+                .map_err(|error| eyre!(error)),
+        )
+    }
+}

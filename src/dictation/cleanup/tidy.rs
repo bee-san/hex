@@ -173,6 +173,9 @@ mod tests {
     fn you_know_and_like_as_words_stay() {
         for said in [
             "You know the answer better than I do.",
+            "You know how Hermes Agent can see what's on your screen when you use it as a default assistant?",
+            "Do you know where it is?",
+            "I like it.",
             "He was like a brother to me.",
             "I like the way you explained that.",
             "Do you know, by any chance, where it is?",

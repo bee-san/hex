@@ -21,6 +21,7 @@ use super::{RemoteImage, base64, clean_variant};
 use crate::console::catalog::format_usd_rate;
 use crate::console::{RemoteModel, RemoteModelApi, RemoteModelCost};
 use crate::desktop::opencode_service::{self, Missing, Service};
+use crate::dictation::model_answer;
 use crate::policy::{Lock, Policy};
 
 const CATALOG_DEADLINE: Duration = Duration::from_secs(10);
@@ -526,7 +527,7 @@ pub(crate) fn transcribe_with_service(
             error
         })?;
     if response.status == 200 {
-        parse_transcription(&response.body)
+        parse_transcription(&response.body, model.api)
     } else {
         let error = redact_password(
             &http_error_with_version(response.status, &response.body, service.version()),
@@ -579,7 +580,8 @@ pub(crate) fn transcribe_remote(
         error
     })?;
     if response.status == 200 {
-        parse_transcription(&response.body).map_err(|error| redact_password(&error, password))
+        parse_transcription(&response.body, model.api)
+            .map_err(|error| redact_password(&error, password))
     } else {
         let error = redact_password(&http_error(response.status, &response.body), password);
         tracing::warn!(
@@ -628,10 +630,14 @@ fn transcription_body(
         .map_err(|_| "could not encode the OpenCode transcription request".to_owned())
 }
 
-fn parse_transcription(body: &[u8]) -> Result<String, String> {
+fn parse_transcription(body: &[u8], api: RemoteModelApi) -> Result<String, String> {
     let envelope: TranscriptionEnvelope = serde_json::from_slice(body)
         .map_err(|_| "OpenCode transcription returned an invalid response".to_owned())?;
-    Ok(envelope.data.text.trim().to_owned())
+    // A speech model writes only what it heard; a chat model may add to it.
+    Ok(match api {
+        RemoteModelApi::Chat => model_answer::transcription(&envelope.data.text),
+        RemoteModelApi::Transcription => envelope.data.text.trim().to_owned(),
+    })
 }
 
 #[cfg(test)]
@@ -864,6 +870,40 @@ mod tests {
         assert!(body.get("images").is_none());
         assert!(body.get("prompt").is_none());
         assert_eq!(body["audio"]["data"], base64(b"abc"));
+    }
+
+    /// OpenCode answers a chat model's transcription as it wrote it, so its
+    /// notes are taken out here; a speech model's text is never touched.
+    #[test]
+    fn a_chat_models_note_is_not_part_of_the_transcription() {
+        const ANSWER: &str = "<think>Lowercase?</think>\n<paste>we ship friday</paste>";
+        for (api, expected) in [
+            (RemoteModelApi::Chat, "we ship friday"),
+            (RemoteModelApi::Transcription, ANSWER),
+        ] {
+            let body = serde_json::json!({ "data": { "text": ANSWER } }).to_string();
+            let (url, server) = serve(vec![(
+                "POST /api/experimental/generate/transcription".into(),
+                200,
+                body.clone(),
+            )]);
+            let never = AtomicBool::new(false);
+            let local = transcribe_with_service(
+                &fixture(&url),
+                &model(api),
+                None,
+                b"abc",
+                None,
+                None,
+                &never,
+            );
+            server.join().unwrap();
+            assert_eq!(local.as_deref(), Ok(expected));
+            let (url, server) = remote_serve(vec![(200, body)]);
+            let remote = transcribe_remote(&url, "", &model(api), None, b"abc", None, None, &never);
+            server.join().unwrap();
+            assert_eq!(remote.as_deref(), Ok(expected));
+        }
     }
 
     struct Received {
