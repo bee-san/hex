@@ -329,6 +329,25 @@ mod tests {
         super::super::v2::stand_in(None);
     }
 
+    /// "you know" goes as a filler and stays where the sentence needs it, in
+    /// lower case and without punctuation too.
+    #[test]
+    fn a_you_know_the_sentence_needs_is_kept() {
+        let live = AtomicBool::new(false);
+        super::super::v2::stand_in(Some(Ok(&["you", "know"])));
+        for said in [
+            "you know how hermes agent can see what's on the screen",
+            "do you know where it is",
+        ] {
+            assert_eq!(stage(true, said, &dictation("en", &live)).0, said);
+        }
+        assert_eq!(
+            stage(true, "it's, you know, broken", &dictation("en", &live)).0,
+            "it's, broken"
+        );
+        super::super::v2::stand_in(None);
+    }
+
     /// The tagger only knows English: on Spanish it took the "no" out of
     /// "Te digo que no puedo ir".
     #[test]

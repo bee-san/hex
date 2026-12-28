@@ -1,4 +1,6 @@
-//! Vocabulary protection shared by the schema-2 and schema-3 safety kernels.
+//! What a cleanup may not take out: the person's vocabulary, for the schema-2
+//! and schema-3 safety kernels, and a "you know" the sentence needs, for them
+//! and for the check of a model's rewrite.
 use std::collections::HashSet;
 use unicode_normalization::UnicodeNormalization;
 
@@ -24,6 +26,24 @@ impl ProtectedTerms {
                 .collect(),
         )
     }
+}
+
+/// The word after a "you know" that asks about or tells something ("you know
+/// how it works", "do you know where it is"), in lower case, when `words`
+/// starts with one. "It's, you know, broken" and "you know what" hold none.
+pub(crate) fn after_you_know(words: &[&str]) -> Option<String> {
+    let [you, know, next, ..] = words else {
+        return None;
+    };
+    let next = next.to_lowercase();
+    let next = next.trim_end_matches(|c: char| !c.is_alphanumeric());
+    (you.to_lowercase().ends_with("you")
+        && know.to_lowercase() == "know"
+        && matches!(
+            next,
+            "how" | "where" | "when" | "why" | "who" | "which" | "whether" | "if"
+        ))
+    .then(|| next.to_owned())
 }
 
 /// A word as it is compared: lowercased and composed, without leading
