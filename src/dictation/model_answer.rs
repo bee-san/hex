@@ -567,7 +567,7 @@ fn is_note(sentence: &str, said: &Said, by_voice: bool) -> bool {
 /// in runs of three words.
 fn repeated(words: &[String]) -> f64 {
     let half = words.len() / 2;
-    if half >= 2 && words.len() % 2 == 0 && words[..half] == words[half..] {
+    if half >= 2 && words.len().is_multiple_of(2) && words[..half] == words[half..] {
         return 0.5;
     }
     if words.len() < 8 {
@@ -607,10 +607,10 @@ fn last_answer(text: &str) -> Option<&str> {
     let nothing_said = Said::new("");
     let offset = |part: &str| part.as_ptr() as usize - text.as_ptr() as usize;
     let all: Vec<&str> = lines(text).collect();
-    let note = |line: &&str| is_note_line(line, &nothing_said);
+    let note = |line: &str| is_note_line(line, &nothing_said);
     if let (Some(first), Some(last)) = (
-        all.iter().position(|l| note(&l)),
-        all.iter().rposition(|l| note(&l)),
+        all.iter().position(|line| note(line)),
+        all.iter().rposition(|line| note(line)),
     ) && first > 0
         && last + 1 < all.len()
     {
