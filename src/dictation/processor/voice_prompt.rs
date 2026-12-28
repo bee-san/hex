@@ -2,13 +2,13 @@
 //! place of the mode's rewrite, and what it pastes when that request fails.
 
 use std::sync::atomic::AtomicBool;
-use std::time::Instant;
 
 use super::{
     PROTOCOL_PROMPT, Processed, ProcessingObservation, Profile, generate_observed, model_label,
     vocabulary_lines,
 };
 use crate::dictation::context::ContextSnapshot;
+use crate::dictation::model_answer;
 use crate::dictation::vocabulary::VocabularyEntry;
 
 /// One voice-prompt request instead of the mode's rewrite: the spoken
@@ -47,14 +47,14 @@ pub(super) fn voice_prompt_processed(
     );
     // A voice prompt is one request: the mode's own rewrite never runs, even
     // while its switch is off, with its model and deadline when it names one.
-    let (text, observation) = generate_observed(
+    let generated = generate_observed(
         &request,
         profile.model.as_ref(),
         profile.deadline,
         cancelled,
         &profile.name,
-        Instant::now(),
     );
+    let (text, observation) = model_answer::voice(generated, corrected, &profile.prompt);
     let model = model_label(&observation);
     match &observation.fallback {
         None => tracing::info!(

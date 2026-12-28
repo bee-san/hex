@@ -4,6 +4,7 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use super::opencode_http::clean_field;
+use crate::dictation::model_answer;
 
 #[derive(Deserialize)]
 struct ChatResponse {
@@ -100,6 +101,9 @@ pub(super) fn parse_response(body: &[u8]) -> Result<String, String> {
     ) {
         return Err("remote transcription was blocked by the provider content filter".into());
     }
+    if choice.finish_reason.as_deref() == Some("length") {
+        tracing::warn!("remote transcription reached the model's length limit");
+    }
     let content = choice
         .message
         .content
@@ -112,5 +116,5 @@ pub(super) fn parse_response(body: &[u8]) -> Result<String, String> {
             .filter_map(|part| part.text)
             .collect(),
     };
-    Ok(text.trim().to_owned())
+    Ok(model_answer::transcription(&text))
 }

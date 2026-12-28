@@ -19,6 +19,7 @@ use serde_json::{Map, Value, json};
 
 use super::sdk_transport::HexTransport;
 use super::secrets::CustomSecrets;
+use crate::dictation::model_answer;
 
 const CANCELLED: &str = "remote transcription was cancelled";
 const MAX_UPLOAD_BYTES: usize = 25 * 1024 * 1024;
@@ -352,7 +353,10 @@ fn chat_text(response: TextResponse) -> Result<String, String> {
     if matches!(response.finish.reason, FinishReason::ContentFilter) {
         return Err("remote transcription was blocked by the provider content filter".into());
     }
-    Ok(response.message.text().trim().to_owned())
+    if matches!(response.finish.reason, FinishReason::Length) {
+        tracing::warn!("remote transcription reached the model's length limit");
+    }
+    Ok(model_answer::transcription(&response.message.text()))
 }
 fn with_variant(request: Request, variant: Option<&str>) -> Request {
     match variant.and_then(super::clean_variant) {
@@ -692,6 +696,33 @@ mod tests {
                 .iter()
                 .any(|text| text.contains("Transcribe the audio."))
         );
+    }
+
+    /// Every custom chat protocol reads its answer through the check for the
+    /// model's own notes, and a cut-off answer keeps the words it has.
+    #[test]
+    fn a_chat_answers_note_is_not_part_of_the_transcription() {
+        for (finish, content, expected) in [
+            (
+                "stop",
+                "Wait, the rules say lowercase. Let me correct that output.\\n<paste>we ship friday</paste>",
+                "we ship friday",
+            ),
+            ("length", "<paste>we ship fri", "we ship fri"),
+        ] {
+            let body = format!(
+                "data: {{\"choices\":[{{\"delta\":{{\"content\":\"{content}\"}},\"finish_reason\":null}}]}}\n\ndata: {{\"choices\":[{{\"delta\":{{}},\"finish_reason\":\"{finish}\"}}]}}\n\ndata: [DONE]\n\n"
+            );
+            let (base, _rx, server) = serve("text/event-stream", body.as_bytes());
+            let text = transcribe(
+                base_call(CustomProtocol::OpenaiChat, base),
+                &CustomSecrets::default(),
+                Arc::new(AtomicBool::new(false)),
+            )
+            .unwrap();
+            server.join().unwrap();
+            assert_eq!(text, expected);
+        }
     }
 
     #[test]

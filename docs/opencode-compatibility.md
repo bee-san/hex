@@ -90,6 +90,16 @@ catalog request's directory header. Existing saved selections whose catalog and
 upstream IDs match need no migration. Previously broken alias selections can be
 fixed by reselecting the model; Hex does not guess an ID migration.
 
+Mode rewrites and Rewrite by voice ask for the text once, between `<paste>` and
+`</paste>`, and check the answer before it is pasted
+(`src/dictation/model_answer.rs`): thinking, a preamble, and whatever is outside
+the block go, and an answer with a note of the model's own, a second version, or
+an unclosed block is refused, which pastes the dictation without the rewrite and
+records why in History. A mode whose instructions only ask for a light cleanup
+also has to keep the speaker's words. Chat models that transcribe audio are asked
+for the same form ([`remote-dictation.md`](remote-dictation.md)); with nothing to
+fall back to, a doubtful answer there is pasted as it came.
+
 ## Updating The Baseline
 
 Pin an exact CLI version and source commit for isolated release-validation runs,
