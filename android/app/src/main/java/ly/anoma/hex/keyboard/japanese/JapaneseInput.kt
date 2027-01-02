@@ -12,7 +12,7 @@ import ly.anoma.hex.typing.Suggestion
  * takes back what was typed into it. Delete right after a conversion commits puts the hiragana composition back. A
  * hold on 変換 cancels the composition. Digits and the marks Mozc takes join the composition (123 offers １２３ and
  * 百二十三); [convert] runs Mozc's F6 to F10 conversions; marks and digits Mozc doesn't take type the composition
- * first. */
+ * first. [mode] switches the letter keys between romaji and the JIS kana at their positions ([JapaneseInputMode]). */
 internal class JapaneseInput(
     private val composer: JapaneseComposer,
     private val clock: () -> Long = { SystemClock.uptimeMillis() },
@@ -22,6 +22,14 @@ internal class JapaneseInput(
 
     private var engine: JapaneseEngine? = null
     private var tried = false
+    /** The 日本語 layout's input mode: ローマ字 until the bottom row's mode key switches it. Mozc is asked for the
+     * mode's transliteration table at the next session or, on an open one, straight away (SET_REQUEST). */
+    var mode: JapaneseInputMode = JapaneseInputMode.Romaji
+        set(value) {
+            if (value == field) return
+            field = value
+            engine?.useTable(value.romanjiTable)
+        }
     private var candidates: List<JapaneseEngine.Candidate> = emptyList()
     private var focused = 0
     private var category: CandidateCategory? = null
@@ -56,7 +64,13 @@ internal class JapaneseInput(
     private var editedAt = 0L
 
     private fun session(): JapaneseEngine? {
-        if (!tried) { tried = true; engine = composer.open() }
+        if (!tried) {
+            tried = true
+            val opened = composer.open()
+            engine = opened
+            // A session starts on Mozc's romaji table (Mozc.open); かな asks for its 50-key kana table at once.
+            if (opened != null && mode != JapaneseInputMode.Romaji) opened.useTable(mode.romanjiTable)
+        }
         // The first key says so when Mozc can't start, or runs without its dictionary: once, not on every key.
         if (!announced && (engine == null || composer.problem != null)) {
             announced = true
@@ -75,17 +89,20 @@ internal class JapaneseInput(
     /** Sends a typed key to Mozc; false when it isn't one Mozc takes (the composition was typed first). Romaji
      * letters and ASCII digits start or continue the composition (Mozc's number candidates turn 123 into １２３ or
      * 百二十三, and 3じ composes); the marks Mozc's QWERTY_MOBILE_TO_HIRAGANA table takes (google/mozc
-     * src/data/preedit/qwerty_mobile-hiragana.tsv: ASCII , - .) and the raw marks ! ? ~ go to Mozc as typed. Any
-     * other character is not Mozc's: the composition is typed as it stands and the character follows. Where the
-     * composer isn't used (a password field, or Mozc can't start) every key, digits included, types as tapped. */
+     * src/data/preedit/qwerty_mobile-hiragana.tsv: ASCII , - .) and the raw marks ! ? ~ go to Mozc as typed. In かな
+     * mode each letter goes as the kana at its JIS position ([JapaneseInputMode.key]) and Mozc's 50keys-hiragana
+     * table composes it. Any other character is not Mozc's: the composition is typed as it stands and the character
+     * follows. Where the composer isn't used (a password field, or Mozc can't start) every key, digits included,
+     * types as tapped. */
     fun type(text: String, target: KeyboardTextTarget): Boolean {
         undo.clear()
         val c = text.singleOrNull()
         if (c == null || !accepts(c)) { finish(target); return false }
         val m = session() ?: return false
-        return show(m.type(c.lowercaseChar()), target)
+        return show(m.type(mode.key(c)), target)
     }
-    private fun accepts(c: Char) = c in 'a'..'z' || c in 'A'..'Z' || c in '0'..'9' || c in "-,.!?~"
+    private fun accepts(c: Char) = c in 'a'..'z' || c in 'A'..'Z' || c in '0'..'9' || c in "-,.!?~" ||
+        (mode == JapaneseInputMode.Kana && (c in '\u3041'..'\u3096' || c == 'ー' || c == '゛' || c == '゜'))
 
     /** A conversion of the composition by Mozc's F6 to F10 keys; false when nothing is being written. */
     fun convert(action: JapaneseConvert, target: KeyboardTextTarget): Boolean {

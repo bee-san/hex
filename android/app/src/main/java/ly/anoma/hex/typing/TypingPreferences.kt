@@ -14,6 +14,7 @@ import ly.anoma.hex.keyboard.KeyVibration
 import ly.anoma.hex.keyboard.KeyboardHeight
 import ly.anoma.hex.keyboard.KeyColor
 import ly.anoma.hex.keyboard.HoldSpace
+import ly.anoma.hex.keyboard.japanese.JapaneseInputMode
 import ly.anoma.hex.speech.Spoken
 
 internal class TypingPreferences(private val prefs: SharedPreferences) {
@@ -21,6 +22,12 @@ internal class TypingPreferences(private val prefs: SharedPreferences) {
     var layout: Spoken?
         get() = Spoken.matching(prefs.getString("layout", null))
         set(value) { prefs.edit().putString("layout", value?.layoutCode).apply() }
+    /** The 日本語 layout's input mode (ローマ字 or かな), switched by its bottom row's mode key: kept across fields and
+     * restarts, and only the 日本語 layout reads or writes it ([KeyboardEngine.toggleJapaneseInput]). Other layouts have
+     * no mode key and never look at it. */
+    var japaneseInput: JapaneseInputMode
+        get() = JapaneseInputMode.of(prefs.getString(JAPANESE_INPUT, null))
+        set(value) { prefs.edit().putString(JAPANESE_INPUT, value.name).apply() }
     /** Settings › Keyboard › Auto-capitalisation: shift comes on where the field asks for a capital. On by default. */
     var autoCapitalize: Boolean
         get() = prefs.getBoolean("autoCapitalize", true)
@@ -482,5 +489,6 @@ internal class TypingPreferences(private val prefs: SharedPreferences) {
         const val HARDWARE_SHORTCUT = "hardwareShortcut"
         const val HARDWARE_SHORTCUT_HOLD = "hardwareShortcutHold"
         const val TEST_KEYBOARD_ON_HOME = "testKeyboardOnHome"
+        const val JAPANESE_INPUT = "japaneseInputMode"
     }
 }

@@ -9,14 +9,18 @@ import ly.anoma.hex.keyboard.japanese.JapaneseComposer
 import ly.anoma.hex.keyboard.japanese.JapaneseConvert
 import ly.anoma.hex.keyboard.japanese.JapaneseEngine
 import ly.anoma.hex.keyboard.japanese.JapaneseInput
+import ly.anoma.hex.keyboard.japanese.JapaneseInputMode
 import ly.anoma.hex.keyboard.japanese.JapaneseProblem
 import ly.anoma.hex.keyboard.japanese.flipped
 import ly.anoma.hex.speech.DictationLanguage
 import ly.anoma.hex.speech.Spoken
 import ly.anoma.hex.typing.KeyGrid
 import ly.anoma.hex.typing.KeyPoint
+import ly.anoma.hex.typing.SpatialDecoder
 import ly.anoma.hex.typing.Suggestion
+import ly.anoma.hex.typing.TypingModel
 import ly.anoma.hex.typing.TypingPreferences
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -640,14 +644,83 @@ class JapaneseTypingTest {
         assertEquals(calls, h.engineUnderTest.calls.size)
     }
 
+    @Test fun theModeKeySwitchesTheKeysBetweenRomajiAndJisKanaAndShowsTheMode() {
+        val h = Harness()
+        assertEquals(JapaneseInputMode.Romaji, h.page?.japaneseMode)
+        assertEquals("A", h.page?.japaneseMode?.label)
+        assertEquals(JapaneseInputMode.Romaji, h.preferences.japaneseInput)
+        h.type("t")
+        assertEquals("t", h.editor.text.toString())
+        // The switch commits what is being composed as it stood (the engine's submit), then asks Mozc for the kana
+        // table (46, FIFTY_KEYS_TO_HIRAGANA), putting the page on かな so the key reads あ.
+        h.engine.toggleJapaneseInput()
+        assertEquals(listOf("type t", "submit", "useTable 46"), h.engineUnderTest.calls)
+        assertEquals(JapaneseInputMode.Kana, h.page?.japaneseMode)
+        assertEquals("あ", h.page?.japaneseMode?.label)
+        assertEquals(JapaneseInputMode.Kana, h.preferences.japaneseInput)
+        // t is か (the kana at t's JIS kana position) and goes to Mozc as that kana.
+        h.type("t")
+        assertEquals("tか", h.editor.text.toString())
+        assertEquals("type か", h.engineUnderTest.calls.last())
+        // Back to romaji: the QWERTY table again (20), and t is t.
+        h.engine.settleJapanese()
+        h.engine.toggleJapaneseInput()
+        assertEquals("A", h.page?.japaneseMode?.label)
+        assertEquals("useTable 20", h.engineUnderTest.calls.last())
+        h.type("t")
+        assertEquals("tかt", h.editor.text.toString())
+        assertEquals("type t", h.engineUnderTest.calls.last())
+    }
+
+    @Test fun theModeIsKeptInTheTypingPreferencesAcrossFieldsAndOnlyTheJapaneseLayoutUsesIt() {
+        val prefs = MemoryPrefs()
+        val first = Harness(prefs = prefs)
+        first.engine.toggleJapaneseInput()
+        assertEquals(JapaneseInputMode.Kana, TypingPreferences(prefs).japaneseInput)
+        // A fresh engine reading the same typing preferences (another field, or after a restart) comes back in かな,
+        // and its first session asks for the kana table.
+        val second = Harness(prefs = prefs)
+        assertEquals(JapaneseInputMode.Kana, second.page?.japaneseMode)
+        second.type("q")
+        assertEquals("た", second.editor.text.toString())
+        assertEquals(listOf("useTable 46", "type た"), second.engineUnderTest.calls)
+        // English has no mode key (its page is not 日本語's letters) and never touches the mode: a key types as it would
+        // and the Japanese layout's choice is left as it was.
+        val englishDecoder = lazy { SpatialDecoder(TypingModel.file(File("src/main/assets/typing/en.hextm"), "en")) }
+        val english = Harness(prefs = prefs, layout = Spoken.English, decoder = { englishDecoder.value })
+        assertFalse(english.page?.japaneseLetters == true)
+        english.engine.toggleJapaneseInput()
+        assertEquals(JapaneseInputMode.Kana, TypingPreferences(prefs).japaneseInput)
+        english.type("k")
+        assertEquals("k", english.editor.text.toString())
+        assertTrue(english.engineUnderTest.calls.none { it.startsWith("useTable") })
+    }
+
+    @Test fun kanaModeUsesTheKanaAtEachKeysJisPositionAndRomajiModeTheLetter() {
+        val h = Harness()
+        h.engine.toggleJapaneseInput()
+        h.type("qwne")
+        assertEquals("たてみい", h.editor.text.toString())
+        assertEquals(listOf("type た", "type て", "type み", "type い"),
+            h.engineUnderTest.calls.filter { it.startsWith("type ") })
+        h.engine.toggleJapaneseInput()
+        assertEquals("たてみい", h.editor.text.toString())
+        h.type("k")
+        assertEquals("たてみいk", h.editor.text.toString())
+        assertEquals("type k", h.engineUnderTest.calls.last())
+    }
+
     private class Harness(
         initial: String = "",
         var layout: Spoken = Spoken.Japanese,
         secure: Boolean = false,
         multiline: Boolean = false,
+        prefs: MemoryPrefs = MemoryPrefs(),
+        decoder: ((String) -> ly.anoma.hex.typing.SpatialDecoder)? = null,
         val log: MutableList<String> = ArrayList(),
         composer: FakeComposer? = null,
     ) {
+        val preferences = TypingPreferences(prefs)
         val fake: FakeComposer = composer ?: FakeComposer(FakeEngine(log))
         var now = 1_000L
         val engineUnderTest: FakeEngine get() = fake.engine!!
@@ -655,18 +728,19 @@ class JapaneseTypingTest {
         val notices = ArrayList<JapaneseProblem>()
         var slots: List<Suggestion?> = emptyList()
         var window: CandidateWindow? = null
+        var page: KeyboardPage? = null
         val engine = KeyboardEngine(
             target = editor,
-            feedback = TypingPreferences(MemoryPrefs()),
+            feedback = preferences,
             layoutLanguage = { layout },
             typingLanguage = { null },
-            loadDecoder = { error("Japanese has no typing model") },
+            loadDecoder = decoder ?: { error("Japanese has no typing model") },
             clock = { now },
             main = null,
             japanese = { JapaneseInput(fake, clock = { now }) },
         ).also {
             it.surface = object : KeyboardSurface {
-                override fun showPage(page: KeyboardPage) {}
+                override fun showPage(page: KeyboardPage) { this@Harness.page = page }
                 override fun shown(slots: List<Suggestion?>) { this@Harness.slots = slots }
                 override fun undoDictation(shown: Boolean) {}
                 override fun japaneseNotice(problem: JapaneseProblem) { notices += problem }
@@ -731,6 +805,12 @@ class JapaneseTypingTest {
 
         override fun type(c: Char): JapaneseEngine.Shown {
             record("type $c")
+            // かな mode: Mozc's 50keys-hiragana table composes each kana typed as it stands.
+            if (c in '\u3041'..'\u3096') {
+                composed += c
+                choice = -1
+                return state()
+            }
             pending.append(c)
             // Mozc keeps a digit in the composition as typed; kana after it join the same composition.
             if (c in '0'..'9') {
@@ -749,6 +829,8 @@ class JapaneseTypingTest {
             }
             return state()
         }
+
+        override fun useTable(romanjiTable: Int) { record("useTable $romanjiTable") }
 
         override fun space(): JapaneseEngine.Shown {
             record("space")

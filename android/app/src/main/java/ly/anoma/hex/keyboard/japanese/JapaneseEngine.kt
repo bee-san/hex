@@ -14,8 +14,11 @@ internal interface JapaneseEngine {
                      val category: CandidateCategory = CandidateCategory.Conversion)
     data class Candidate(val id: Int, val text: String, val description: String? = null, val shortcut: String? = null)
 
-    /** A typed character: a romaji letter or a mark. */
+    /** A typed character: a romaji letter, a kana in かな mode, a digit or a mark. */
     fun type(c: Char): Shown?
+    /** Switches the transliteration table Mozc maps typed keys through (Request.SpecialRomanjiTable): the session's
+     * SET_REQUEST again, which SessionHandler::SetRequest applies to the open session (Session::SetTable). */
+    fun useTable(romanjiTable: Int)
     fun space(): Shown?
     fun enter(): Shown?
     fun backspace(): Shown?
