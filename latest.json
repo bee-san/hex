@@ -1,15 +1,15 @@
 {
-  "versionCode": 1024,
+  "versionCode": 1025,
   "versionName": "0.2.4-personal",
   "version": "0.2.4",
   "minSdk": 31,
-  "published": "2026-12-28T10:08:39Z",
+  "published": "2027-01-02T03:52:53Z",
   "notes": [
-    "Build 24, from 0f949157dc5a."
+    "Build 25, from 480f4dfcd317."
   ],
   "apk": {
-    "url": "https://github.com/bee-san/hex/releases/download/hex-personal-0.2.4-r24/Hex-Personal-0.2.4-r24.apk",
-    "size": 131941618,
-    "sha256": "fdfa2dcf3f0e02ab903cf7524961aeb6b5cbbfa7aa2037ff4a71647a7b717936"
+    "url": "https://github.com/bee-san/hex/releases/download/hex-personal-0.2.4-r25/Hex-Personal-0.2.4-r25.apk",
+    "size": 131994866,
+    "sha256": "e048d84fa3698a666aec10a2f8bef52bcc6c86f3b0fe53b43f6abcf28a7275e2"
   }
 }
