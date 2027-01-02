@@ -197,11 +197,13 @@ internal class KeyboardEngine(
     private fun japaneseTyping(): JapaneseInput? =
         japaneseInput?.takeIf { layoutLanguage() == Spoken.Japanese && !symbols && !secure && !keyEventEditor && pad == null }
 
-    /** Shows Mozc's words for what is being written in the strip, and once why it can't run properly. */
+    /** Shows Mozc's words for what is being written in the strip (with their ids, so a repeated word still picks its
+     * own entry), the candidate window when it is open, and once why Mozc can't run properly. */
     private fun showJapanese(input: JapaneseInput) {
         japaneseNotice(input)
         cancelChip()
-        showStrip(input.words.take(Suggestion.SLOTS).map { Suggestion(it, Suggestion.Kind.Word) })
+        showStrip(input.slots.map { Suggestion(it.text, Suggestion.Kind.Word, it.id) })
+        surface?.japaneseCandidates(input.window)
     }
 
     /** The strip says, once, that Japanese typing can't start or has no dictionary (never in a password field: the
@@ -216,18 +218,66 @@ internal class KeyboardEngine(
      * was writing was let go of (gone, or the cursor moved out of it), it stays as typed and Mozc starts afresh. */
     fun compositionRegion(start: Int, end: Int, selStart: Int, selEnd: Int) {
         val input = japaneseInput ?: return
-        if (input.letGo(start, end, selStart, selEnd)) { target.finishComposing(); input.lost(); showStrip(emptyList()) }
+        if (input.letGo(start, end, selStart, selEnd)) {
+            target.finishComposing(); input.lost(); showStrip(emptyList()); surface?.japaneseCandidates(null)
+        }
     }
 
     /** Text about to go in some other way than Mozc's (dictation, a paste, the ?123 page's keys): what Mozc was
      * writing is typed first, as it stands, so the field's composition isn't replaced by it. */
     fun settleJapanese() {
         val input = japaneseInput ?: return
-        if (input.composing) { input.finish(target); showStrip(emptyList()) } else input.clearUndo()
+        if (input.composing) { input.finish(target); showStrip(emptyList()); surface?.japaneseCandidates(null) }
+        else input.clearUndo()
     }
 
     /** The Hex menu is opening over the keys: the composition is typed first, as it stands. */
     fun menuOpened() = settleJapanese()
+
+    /** The 変換 key on 日本語's bottom row: converts or steps to the next candidate while something is being written,
+     * as Space does; with nothing composing it types nothing. */
+    fun henkan() {
+        if (!target.connected) return
+        val input = japaneseTyping() ?: return
+        if (input.henkan(target)) { edited(); showJapanese(input); inputDone() }
+        else if (input.composing) japaneseNotice(input)
+    }
+
+    /** A hold on 変換: cancels the composition (Mozc's REVERT), typing nothing. */
+    fun cancelJapanese() {
+        val input = japaneseTyping() ?: return
+        if (input.cancel(target)) { edited(); showStrip(emptyList()); surface?.japaneseCandidates(null); inputDone() }
+    }
+
+    /** Whether the strip's ▾ is there: something is being written on 日本語 and Mozc has candidates for it. */
+    val japaneseCandidatesAvailable get() = japaneseTyping()?.canOpenCandidates == true
+
+    /** The strip's ▾ while composing on 日本語: opens Mozc's whole list (up to CandidateWindow.LIMIT) over the keys. */
+    fun openJapaneseCandidates() {
+        if (!target.connected) return
+        val input = japaneseTyping() ?: return
+        if (input.openCandidates()) { cancelChip(); surface?.japaneseCandidates(input.window) } else japaneseNotice(input)
+    }
+
+    /** The candidate window's ◀ ▶ or a sideways swipe: turns it by [delta] pages, clamped. */
+    fun pageJapaneseCandidates(delta: Int) {
+        val input = japaneseTyping() ?: return
+        if (input.pageCandidates(delta) != null) surface?.japaneseCandidates(input.window)
+    }
+
+    /** The candidate window's ✕ or Back: closes it without ending the composition. */
+    fun closeJapaneseCandidates() {
+        japaneseInput?.closeCandidates()
+        surface?.japaneseCandidates(null)
+    }
+
+    /** A tap in the candidate window: commits that candidate by its Mozc id, as the strip does. */
+    fun pickJapaneseCandidate(id: Int) {
+        val input = japaneseTyping()?.takeIf { it.composing } ?: return
+        edited()
+        if (input.pick("", id, target)) { showJapanese(input); inputDone() }
+        else surface?.japaneseCandidates(input.window)
+    }
 
     private fun endComposing() {
         if (!composing) return
@@ -307,7 +357,7 @@ internal class KeyboardEngine(
         tracker.finish()
         edited()
         // A composition still open when the editor restarts is typed as it stands, and Mozc forgets the field.
-        japaneseInput?.leave(target)
+        japaneseInput?.leave(target); surface?.japaneseCandidates(null)
         // The previous field's word, composing region and all, is gone with it.
         composing = false; composingStart = -1; hangul.reset()
         editor = attribute
@@ -928,9 +978,9 @@ internal class KeyboardEngine(
      * where the strip offers next words ([showPredictions]: nothing letter-like after the cursor, so never
      * inside a word); and a word being typed with a letter after the cursor (Gmail's Smart Compose text)
      * goes in with its space before that text rather than a tap that does nothing. */
-    fun pickSuggestion(text: String) {
+    fun pickSuggestion(text: String, id: Int? = null) {
         earlier?.let { e -> earlier = null; pickEarlier(e, text); return }
-        japaneseTyping()?.takeIf { it.composing }?.let { input -> edited(); if (input.pick(text, target)) { showJapanese(input); return } }
+        japaneseTyping()?.takeIf { it.composing }?.let { input -> edited(); if (input.pick(text, id, target)) { showJapanese(input); return } }
         val w = word ?: return
         if (pickSwiped(text)) return
         edited()
@@ -1135,7 +1185,7 @@ internal class KeyboardEngine(
             if (value != " ") japaneseNotice(input)
         }
         // A mark from the ?123 page types the composition first, as Mozc's own marks do.
-        japaneseInput?.takeIf { it.composing && japaneseTyping() == null }?.let { it.finish(target); showStrip(emptyList()) }
+        japaneseInput?.takeIf { it.composing && japaneseTyping() == null }?.let { it.finish(target); showStrip(emptyList()); surface?.japaneseCandidates(null) }
         keyIn()
         edited()
         // A mark or digit committed over a physical keyboard's word would replace it, as commitText does.
@@ -1335,7 +1385,7 @@ internal class KeyboardEngine(
     /** The editor or the keyboard went away: forget the word, never carry it to the next field. */
     fun leave() {
         // A composition still open is typed as it stands, and Mozc forgets the field: the next field never replaces it.
-        japaneseInput?.leave(target)
+        japaneseInput?.leave(target); surface?.japaneseCandidates(null)
         // The keyboard may go before the field does: what was typed is read while the field is still there.
         typed?.sending()
         tracker.finish(); main?.removeCallbacks(checkDictation)

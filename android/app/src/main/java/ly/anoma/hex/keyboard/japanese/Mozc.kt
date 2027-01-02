@@ -51,16 +51,26 @@ internal class Mozc private constructor(
         val preedit = output.message(OUTPUT_PREEDIT)
         val composing = preedit?.messages(PREEDIT_SEGMENT)?.joinToString("") { it.string(SEGMENT_VALUE).orEmpty() }.orEmpty()
         val cursor = preedit?.long(PREEDIT_CURSOR)?.toInt() ?: composing.length
-        val candidates = output.message(OUTPUT_ALL_CANDIDATES)?.messages(LIST_CANDIDATES).orEmpty().mapNotNull { word ->
+        // Output.all_candidate_words (14) is a CandidateList: focused_index (1), candidates (2), category (3). Its
+        // candidates are flattened, subcandidate lists included (engine_output.cc, FillAllCandidateWords); each is a
+        // CandidateWord with id (1), value (4) and an optional annotation (5: description 3, shortcut 4).
+        val list = output.message(OUTPUT_ALL_CANDIDATES)
+        val candidates = list?.messages(LIST_CANDIDATES).orEmpty().mapNotNull { word ->
             val text = word.string(WORD_VALUE) ?: return@mapNotNull null
-            JapaneseEngine.Candidate(word.long(WORD_ID)?.toInt() ?: return@mapNotNull null, text)
+            val annotation = word.message(WORD_ANNOTATION)
+            JapaneseEngine.Candidate(word.long(WORD_ID)?.toInt() ?: return@mapNotNull null, text,
+                description = annotation?.string(ANNOTATION_DESCRIPTION),
+                shortcut = annotation?.string(ANNOTATION_SHORTCUT))
         }
+        val focused = list?.long(LIST_FOCUSED)?.toInt() ?: 0
+        val category = list?.long(LIST_CATEGORY)?.toInt()?.let(CandidateCategory::of) ?: CandidateCategory.Conversion
         val range = output.message(OUTPUT_DELETION)
         val deletion = if (deleted > 0) deleted else range?.let { r ->
             val offset = r.long(DELETION_OFFSET)?.toInt() ?: 0
             if (offset <= 0) r.long(DELETION_LENGTH)?.toInt() ?: 0 else 0
         } ?: 0
-        return JapaneseEngine.Shown(result, composing, cursor, candidates, output.long(OUTPUT_CONSUMED) == 1L, deletion)
+        return JapaneseEngine.Shown(result, composing, cursor, candidates, output.long(OUTPUT_CONSUMED) == 1L, deletion,
+            focused, category)
     }
 
     companion object {
@@ -83,7 +93,9 @@ internal class Mozc private constructor(
         private const val SESSION_FAILURE = 1L
         private const val RESULT_VALUE = 2
         private const val PREEDIT_CURSOR = 1; private const val PREEDIT_SEGMENT = 2; private const val SEGMENT_VALUE = 4
-        private const val LIST_CANDIDATES = 2; private const val WORD_ID = 1; private const val WORD_VALUE = 4
+        private const val LIST_FOCUSED = 1; private const val LIST_CANDIDATES = 2; private const val LIST_CATEGORY = 3
+        private const val WORD_ID = 1; private const val WORD_VALUE = 4; private const val WORD_ANNOTATION = 5
+        private const val ANNOTATION_DESCRIPTION = 3; private const val ANNOTATION_SHORTCUT = 4
         // Request: what Mozc's Android keyboard asks for (suggestions with nothing typed, predictions mixed into
         // conversion, romaji typed on a phone's QWERTY keys).
         private const val ZERO_QUERY = 1; private const val MIXED_CONVERSION = 2; private const val ROMANJI_TABLE_FIELD = 4

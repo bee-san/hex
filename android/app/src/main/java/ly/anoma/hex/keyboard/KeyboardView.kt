@@ -2,14 +2,18 @@ package ly.anoma.hex.keyboard
 
 import android.content.Context
 import android.graphics.Rect
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
 import android.view.accessibility.AccessibilityNodeInfo
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import androidx.core.view.children
 import androidx.core.view.doOnPreDraw
 import ly.anoma.hex.R
+import ly.anoma.hex.keyboard.japanese.CandidateWindow
+import ly.anoma.hex.keyboard.japanese.CandidateWindowView
 import ly.anoma.hex.keyboard.japanese.JapaneseProblem
 import ly.anoma.hex.speech.SpeechPhase
 import ly.anoma.hex.typing.Suggestion
@@ -25,6 +29,12 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard, val 
     private val size = KeySize.of(resources, ime.feedback.heightShare)
     private val strip = StripView(context, ime, this, compact)
     private val keys = KeyPlaneView(context, ime, this, feedback, size)
+    private val candidateWindow = CandidateWindowView(context, ime)
+    // The keys with the 日本語 candidate window over their letter rows (the bottom row stays visible beneath it).
+    private val keyArea = FrameLayout(context).apply {
+        addView(keys, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT))
+        addView(candidateWindow, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, 0, Gravity.TOP))
+    }
     private val menu: SpeechMenu
     private var phase = SpeechPhase.Idle
     /** Where the key held for More characters was, so TalkBack's focus can go back to it. */
@@ -49,7 +59,7 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard, val 
         }
         setBackgroundColor(paints.background)
         addView(strip, LayoutParams(LayoutParams.MATCH_PARENT, strip.stripHeight))
-        addView(keys, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        addView(keyArea, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         if (compact) keys.visibility = GONE
         menu = SpeechMenu(context, ime, strip::title, ::closeMenu).apply { visibility = GONE }
         addView(menu, LayoutParams(-1, keys.menuHeight))
@@ -80,6 +90,18 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard, val 
         })
         notice(StripNotice(text, context.getString(R.string.keyboard_note_dismiss), tap = {}, dismiss = {}))
     }
+    /** The 日本語 candidate window: its height is the letter rows', the bottom row stays visible beneath it. */
+    override fun japaneseCandidates(window: CandidateWindow?) {
+        val state = if (compact) null else window
+        if (state != null) {
+            val params = candidateWindow.layoutParams as FrameLayout.LayoutParams
+            if (params.height != keys.rowsHeight) { params.height = keys.rowsHeight; candidateWindow.layoutParams = params }
+        }
+        candidateWindow.show(state)
+        ime.candidatesShown(candidateWindow.shown)
+    }
+    /** Whether the 日本語 candidate window is over the keys (Back closes it). */
+    val candidatesOpen get() = candidateWindow.shown
     fun notice(notice: StripNotice?) = strip.notice(notice)
     /** The strip's notice showing now, if any. */
     val shownNotice get() = strip.shownNotice
@@ -113,7 +135,7 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard, val 
         ime.engine.menuOpened()
         closeEmoji()
         resizeMenu()
-        keys.visibility = GONE; menu.visibility = VISIBLE
+        keyArea.visibility = GONE; menu.visibility = VISIBLE
         strip.choosing = true; strip.menuOpened(); menu.home(); strip.update()
     }
     fun openLanguageMenu() { openMenu(); menu.language() }
@@ -133,7 +155,7 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard, val 
     /** [configure] false: the caller sets typing up next (a new field), so the keys are drawn once. */
     fun closeMenu(configure: Boolean = true) {
         if (menu.visibility != VISIBLE) return
-        menu.visibility = GONE; keys.visibility = VISIBLE
+        menu.visibility = GONE; keys.visibility = VISIBLE; keyArea.visibility = VISIBLE
         strip.choosing = false; strip.menuClosed(); keys.refreshSpace()
         if (configure) ime.engine.configureTyping(keepWord = true)
         strip.update()
@@ -176,5 +198,5 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard, val 
     fun flushRollover() = keys.flushRollover()
     fun cancelGestures() { strip.cancelGestures(); keys.cancelGestures() }
     /** The editor went away: the next one starts on the letters. */
-    fun reset() { heldAt = null; closeMenu(); closeEmoji() }
+    fun reset() { heldAt = null; closeMenu(); closeEmoji(); candidateWindow.show(null); ime.candidatesShown(false) }
 }

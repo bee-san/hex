@@ -97,6 +97,10 @@ internal data class KeyboardPage(
     /** What the bottom row's period key types: . on the letters and ?123, and =<'s >. */
     val periodText: String get() = if (symbols && more && !swiftKey) ">" else "."
 
+    /** The 変換 key on the bottom row: 日本語's letters page, beside the space bar. It converts or steps to the next
+     * candidate while composing and types nothing otherwise. */
+    val henkan: Boolean get() = language == Spoken.Japanese && !symbols && !swiftKey
+
     /** The ten digits above the letter rows while the number row shows; ?123 and the pads keep their own. */
     val digits: String? get() = if (numberRow && !symbols && pad == null) digitSet else null
 
@@ -171,6 +175,10 @@ internal object KeyboardMetrics {
     const val SPACE = 4f
     const val PERIOD = 1f
     const val ENTER = 1.5f
+    /** The 変換 key on 日本語's bottom row, between space and period: space gives up its cells so no key is moved off
+     * the row. */
+    const val HENKAN = 1.5f
+    const val SPACE_WITH_HENKAN = SPACE - HENKAN
     /** The emoji grid's cell, as Gboard's (a 45 dp row pitch, nine across in portrait). */
     const val EMOJI_CELL = 45f
     const val EMOJI_CELL_LANDSCAPE = 38f

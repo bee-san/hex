@@ -893,7 +893,23 @@ class HexKeyboard : InputMethodService() {
         if (open) dispatcher.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_OVERLAY, callback)
         else dispatcher.unregisterOnBackInvokedCallback(callback)
     }
+    // The 日本語 candidate window: Back closes it without ending the composition, the same as its ✕.
+    private fun leaveCandidates() { engine.closeJapaneseCandidates() }
+    private val candidatesBack: Any? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
+        android.window.OnBackInvokedCallback { leaveCandidates() } else null
+    private var candidatesBackOpen = false
+    internal fun candidatesShown(open: Boolean) {
+        if (open == candidatesBackOpen) return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val callback = candidatesBack as android.window.OnBackInvokedCallback
+            val dispatcher = window?.onBackInvokedDispatcher ?: return
+            if (open) dispatcher.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_OVERLAY, callback)
+            else dispatcher.unregisterOnBackInvokedCallback(callback)
+        }
+        candidatesBackOpen = open
+    }
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_BACK && view?.candidatesOpen == true) { event.startTracking(); return true }
         if (keyCode == KeyEvent.KEYCODE_BACK && view?.searchingEmoji == true) { event.startTracking(); return true }
         // Labs › Keyboard › Hardware keyboard: Ctrl+Space (or the shortcut picked) dictates and, in a field Hex can
         // correct, letters, spaces and marks are typed through its own model; every other key stays the app's. The
@@ -932,6 +948,10 @@ class HexKeyboard : InputMethodService() {
         return super.onKeyDown(keyCode, event)
     }
     override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_BACK && view?.candidatesOpen == true) {
+            if (event.isTracking && !event.isCanceled) leaveCandidates()
+            return true
+        }
         if (keyCode == KeyEvent.KEYCODE_BACK && view?.searchingEmoji == true) {
             if (event.isTracking && !event.isCanceled) leaveEmojiSearch()
             return true

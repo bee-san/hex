@@ -4,11 +4,15 @@ package ly.anoma.hex.keyboard.japanese
  * keyboard should now show, or null when the engine gave no answer. */
 internal interface JapaneseEngine {
     /** What Mozc answered: text to type now ([committed]), the composition to show underlined ([composing], its cursor
-     * at [cursor]), and the candidates for the strip, each with the id [pick] takes. [deleted] is how many characters of
-     * text already in the field go before the composition (Mozc's Output.deletion_range, used by [undo]). */
+     * at [cursor]), and the candidates, best first, each with the id [pick] takes, what Mozc says about it
+     * ([Candidate.description], [Candidate.shortcut], from CandidateWord.annotation) and the list's
+     * [category] and [focused] candidate (Mozc's CandidateList.category and focused_index; 0 when Mozc named none).
+     * [deleted] is how many characters of text already in the field go before the composition (Mozc's
+     * Output.deletion_range, used by [undo]). */
     data class Shown(val committed: String?, val composing: String, val cursor: Int, val candidates: List<Candidate>,
-                     val consumed: Boolean, val deleted: Int = 0)
-    data class Candidate(val id: Int, val text: String)
+                     val consumed: Boolean, val deleted: Int = 0, val focused: Int = 0,
+                     val category: CandidateCategory = CandidateCategory.Conversion)
+    data class Candidate(val id: Int, val text: String, val description: String? = null, val shortcut: String? = null)
 
     /** A typed character: a romaji letter or a mark. */
     fun type(c: Char): Shown?

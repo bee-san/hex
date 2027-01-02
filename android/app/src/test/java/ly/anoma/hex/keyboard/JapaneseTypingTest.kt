@@ -3,6 +3,8 @@ package ly.anoma.hex.keyboard
 import android.content.SharedPreferences
 import android.text.InputType
 import android.view.inputmethod.EditorInfo
+import ly.anoma.hex.keyboard.japanese.CandidateCategory
+import ly.anoma.hex.keyboard.japanese.CandidateWindow
 import ly.anoma.hex.keyboard.japanese.JapaneseComposer
 import ly.anoma.hex.keyboard.japanese.JapaneseEngine
 import ly.anoma.hex.keyboard.japanese.JapaneseInput
@@ -16,6 +18,7 @@ import ly.anoma.hex.typing.Suggestion
 import ly.anoma.hex.typing.TypingPreferences
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -417,6 +420,158 @@ class JapaneseTypingTest {
         assertTrue(h.engineUnderTest.calls.contains("resetContext"))
     }
 
+    // The candidate window, its pages and categories, picking by id, the 変換 key and its hold.
+
+    @Test fun theStripKeepsItsSlotsWhileTheWindowListsAllOfMozcsCandidatesInPages() {
+        val h = Harness(composer = FakeComposer(FakeEngine(wide = true)))
+        h.type("ka")
+        // The strip keeps showing three (SLOTS) of the 40; the first two are the same word with their own ids.
+        assertEquals(3, h.slots.filterNotNull().size)
+        assertEquals(listOf("日本", "日本", "語3"), h.shownWords())
+        assertEquals(listOf(101, 100, 102), h.slots.filterNotNull().map { it.id })
+        h.engine.openJapaneseCandidates()
+        val opened = h.window!!
+        assertEquals(40, opened.candidates.size)
+        assertEquals(CandidateCategory.Prediction, opened.category)
+        assertEquals(7, opened.pageCount)
+        assertEquals(listOf(0, 1, 2, 3, 4, 5), opened.pageItems.map { it.index })
+        // Mozc's focused candidate and its annotation come through.
+        assertEquals(0, opened.focused)
+        assertEquals("カタカナ", opened.candidates[0].description)
+        assertEquals("1", opened.candidates[0].shortcut)
+        // ▶ turns a page; the last page holds the remaining four, and paging stops at both ends.
+        h.engine.pageJapaneseCandidates(1)
+        assertEquals(1, h.window!!.page)
+        assertEquals("語7", h.window!!.pageItems.first().value.text)
+        assertEquals(6, h.window!!.pageItems.first().index)
+        h.engine.pageJapaneseCandidates(99)
+        assertEquals(6, h.window!!.page)
+        assertEquals(listOf(36, 37, 38, 39), h.window!!.pageItems.map { it.index })
+        h.engine.pageJapaneseCandidates(-99)
+        assertEquals(0, h.window!!.page)
+    }
+
+    @Test fun theWindowCommitsTheFocusedCandidatesIdByMozcId() {
+        val h = Harness(composer = FakeComposer(FakeEngine(wide = true)))
+        h.type("ka")
+        h.engine.openJapaneseCandidates()
+        // Space steps Mozc's conversion while the window stays open and follows the focused candidate.
+        h.engine.space()
+        assertEquals("日本", h.editor.text.toString())
+        assertEquals(CandidateCategory.Conversion, h.window!!.category)
+        repeat(4) { h.engine.space() }
+        assertEquals(4, h.window!!.focused)
+        val focused = h.window!!.candidates[h.window!!.focused]
+        assertEquals(104, focused.id)
+        h.engine.pickJapaneseCandidate(focused.id)
+        assertEquals("pick 104", h.engineUnderTest.calls.last())
+        assertEquals("語5", h.editor.text.toString())
+        assertEquals(-1, h.editor.composingStart)
+        assertNull(h.window)
+        assertTrue(h.shownWords().isEmpty())
+    }
+
+    @Test fun aStripTapSendsTheCandidatesIdSoADuplicatePicksItsOwnEntry() {
+        val h = Harness(composer = FakeComposer(FakeEngine(wide = true)))
+        h.type("ka")
+        // Both slots show 日本; the first slot shown is Mozc's second candidate, id 101.
+        assertEquals(listOf("日本", "日本", "語3"), h.shownWords())
+        assertEquals(101, h.slots.filterNotNull()[0].id)
+        h.engine.pickSuggestion("日本", 101)
+        assertEquals("pick 101", h.engineUnderTest.calls.last())
+        assertEquals("日本", h.editor.text.toString())
+        // The window sends ids the same way: its second 日本 is id 101, the first id 100.
+        val h2 = Harness(composer = FakeComposer(FakeEngine(wide = true)))
+        h2.type("ka")
+        h2.engine.openJapaneseCandidates()
+        assertEquals("日本", h2.window!!.candidates[0].text)
+        assertEquals("日本", h2.window!!.candidates[1].text)
+        h2.engine.pickJapaneseCandidate(101)
+        assertEquals("pick 101", h2.engineUnderTest.calls.last())
+    }
+
+    @Test fun closingTheWindowWithoutChoosingKeepsTheComposition() {
+        val h = Harness(composer = FakeComposer(FakeEngine(wide = true)))
+        h.type("ka")
+        h.engine.openJapaneseCandidates()
+        assertTrue(h.window != null)
+        val before = h.engineUnderTest.calls.toList()
+        h.engine.closeJapaneseCandidates()
+        assertNull(h.window)
+        // No SUBMIT_CANDIDATE, submit, enter or revert: the composition and its strip stay.
+        assertEquals(before, h.engineUnderTest.calls)
+        assertEquals("か", h.editor.text.toString())
+        assertTrue(h.editor.composingStart >= 0)
+        assertTrue(h.shownWords().isNotEmpty())
+        // Space still converts it afterwards.
+        h.engine.space()
+        assertEquals("日本", h.editor.text.toString())
+    }
+
+    @Test fun theConversionKeyConvertsAndStepsWhileComposingAndTypesNothingOtherwise() {
+        val h = Harness()
+        h.engine.henkan()
+        assertEquals("", h.editor.text.toString())
+        assertTrue(h.engineUnderTest.calls.isEmpty())
+        h.type("ka")
+        h.engine.henkan()
+        assertEquals("火", h.editor.text.toString())
+        assertEquals("space", h.engineUnderTest.calls.last())
+        h.engine.henkan()
+        assertEquals("日", h.editor.text.toString())
+        // It steps round the list as Space does.
+        h.engine.henkan()
+        assertEquals("火", h.editor.text.toString())
+    }
+
+    @Test fun holdingTheConversionKeyCancelsTheComposition() {
+        val h = Harness()
+        h.type("ka")
+        h.engine.openJapaneseCandidates()
+        h.engine.cancelJapanese()
+        assertEquals("revert", h.engineUnderTest.calls.last())
+        assertEquals("", h.editor.text.toString())
+        assertEquals(-1, h.editor.composingStart)
+        assertTrue(h.shownWords().isEmpty())
+        assertNull(h.window)
+        // With nothing composing the key does nothing.
+        val calls = h.engineUnderTest.calls.size
+        h.engine.cancelJapanese()
+        h.engine.henkan()
+        assertEquals(calls, h.engineUnderTest.calls.size)
+        assertEquals("", h.editor.text.toString())
+    }
+
+    @Test fun aKeyOrATapInTheFieldKeepsTheCompositionWhileTheWindowIsOpen() {
+        val h = Harness(composer = FakeComposer(FakeEngine(wide = true)))
+        h.type("ka")
+        h.engine.openJapaneseCandidates()
+        // A letter typed while the window is open closes the window and joins the composition.
+        h.type("i")
+        assertNull(h.window)
+        assertTrue(h.editor.composingStart >= 0)
+        assertEquals("かi", h.editor.text.toString())
+        // A tap at the end of the composition (the field's report) keeps it, and the open window stays open.
+        val h2 = Harness(composer = FakeComposer(FakeEngine(wide = true)))
+        h2.type("ka")
+        h2.engine.openJapaneseCandidates()
+        h2.now = 3_000L
+        h2.engine.compositionRegion(0, 1, 1, 1)
+        assertTrue(h2.editor.composingStart >= 0)
+        assertEquals("か", h2.editor.text.toString())
+        assertTrue(h2.window != null)
+        // Space converts while the window is open and the window follows Mozc's focused candidate.
+        h2.engine.space()
+        assertEquals(CandidateCategory.Conversion, h2.window!!.category)
+        assertEquals(0, h2.window!!.focused)
+        h2.engine.space()
+        assertEquals(1, h2.window!!.focused)
+        // Enter commits and the window goes.
+        h2.engine.enter()
+        assertNull(h2.window)
+        assertTrue(h2.shownWords().isEmpty())
+    }
+
     private class Harness(
         initial: String = "",
         var layout: Spoken = Spoken.Japanese,
@@ -431,6 +586,7 @@ class JapaneseTypingTest {
         val editor = ComposingEditor(initial, log)
         val notices = ArrayList<JapaneseProblem>()
         var slots: List<Suggestion?> = emptyList()
+        var window: CandidateWindow? = null
         val engine = KeyboardEngine(
             target = editor,
             feedback = TypingPreferences(MemoryPrefs()),
@@ -446,6 +602,7 @@ class JapaneseTypingTest {
                 override fun shown(slots: List<Suggestion?>) { this@Harness.slots = slots }
                 override fun undoDictation(shown: Boolean) {}
                 override fun japaneseNotice(problem: JapaneseProblem) { notices += problem }
+                override fun japaneseCandidates(window: CandidateWindow?) { this@Harness.window = window }
             }
             it.startInput(EditorInfo().apply {
                 val flags = (if (secure) InputType.TYPE_TEXT_VARIATION_PASSWORD else 0) or
@@ -467,7 +624,7 @@ class JapaneseTypingTest {
     /** A stand-in for Mozc: romaji pairs become kana, space steps through a small candidate list, and a pick, Enter
      * or submit types what is chosen. Records the calls it gets. [undo] puts back the hiragana reading from before the
      * commit, as the engine's contract says, with the committed text's length to delete first. */
-    private class FakeEngine(private val log: MutableList<String>? = null) : JapaneseEngine {
+    private class FakeEngine(private val log: MutableList<String>? = null, private val wide: Boolean = false) : JapaneseEngine {
         val calls = ArrayList<String>()
         private val pending = StringBuilder()
         private var composed = ""
@@ -479,15 +636,24 @@ class JapaneseTypingTest {
         private val pairs = mapOf("ka" to "か", "ki" to "き", "ni" to "に", "ho" to "ほ", "go" to "ご")
         private val words = mapOf("か" to listOf("火", "日"), "き" to listOf("木", "気"),
             "にほんご" to listOf("日本語", "二本語", "日本後"))
+        // Wide mode: 40 candidates for か, 日本 twice with its own id each ([0] also annotated カタカナ), and Mozc's
+        // category PREDICTION before a conversion and CONVERSION once Space stepped into the list.
+        private val wideList: List<JapaneseEngine.Candidate> = (0 until 40).map { i ->
+            JapaneseEngine.Candidate(100 + i, if (i == 0 || i == 1) "日本" else "語${i + 1}",
+                description = if (i == 0) "カタカナ" else null, shortcut = if (i == 0) "1" else null)
+        }
 
         private fun record(call: String) { calls += call; log?.add("engine:$call") }
 
-        private fun candidates() = words[composed] ?: listOf(composed)
+        private fun candidates(): List<String> = words[composed] ?: listOf(composed)
+        private fun list(): List<JapaneseEngine.Candidate> =
+            if (wide) wideList else candidates().mapIndexed { i, word -> JapaneseEngine.Candidate(i + 1, word) }
         private fun state(committed: String? = null): JapaneseEngine.Shown {
-            val text = if (choice >= 0) candidates()[choice] else composed + pending
-            val list = if (composed.isEmpty() && pending.isEmpty()) emptyList()
-                else candidates().mapIndexed { i, word -> JapaneseEngine.Candidate(i + 1, word) }
-            return JapaneseEngine.Shown(committed, text, text.length, list, true)
+            val text = if (choice >= 0) list()[choice].text else composed + pending
+            val list = if (composed.isEmpty() && pending.isEmpty()) emptyList() else list()
+            val focused = (if (choice >= 0) choice else 0).coerceIn(0, maxOf(0, list.size - 1))
+            val category = if (wide && choice < 0) CandidateCategory.Prediction else CandidateCategory.Conversion
+            return JapaneseEngine.Shown(committed, text, text.length, list, true, focused = focused, category = category)
         }
 
         override fun type(c: Char): JapaneseEngine.Shown {
@@ -508,13 +674,13 @@ class JapaneseTypingTest {
         override fun space(): JapaneseEngine.Shown {
             record("space")
             if (composed.isEmpty()) return state()
-            choice = if (choice < 0) 0 else (choice + 1) % candidates().size
+            choice = if (choice < 0) 0 else (choice + 1) % list().size
             return state()
         }
 
         override fun enter(): JapaneseEngine.Shown {
             record("enter")
-            return commit(if (choice >= 0) candidates()[choice] else composed)
+            return commit(if (choice >= 0) list()[choice].text else composed)
         }
 
         override fun backspace(): JapaneseEngine.Shown {
@@ -529,12 +695,12 @@ class JapaneseTypingTest {
 
         override fun submit(): JapaneseEngine.Shown {
             record("submit")
-            return commit(if (choice >= 0) candidates()[choice] else composed + pending)
+            return commit(if (choice >= 0) list()[choice].text else composed + pending)
         }
 
         override fun pick(id: Int): JapaneseEngine.Shown {
             record("pick $id")
-            return commit(candidates().getOrNull(id - 1) ?: composed)
+            return commit(list().firstOrNull { it.id == id }?.text ?: composed)
         }
 
         override fun undo(): JapaneseEngine.Shown? {
@@ -546,8 +712,7 @@ class JapaneseTypingTest {
             choice = -1
             hasUndo = false
             val text = composed + pending
-            val list = if (text.isEmpty()) emptyList()
-                else candidates().mapIndexed { i, word -> JapaneseEngine.Candidate(i + 1, word) }
+            val list = if (text.isEmpty()) emptyList() else list()
             return JapaneseEngine.Shown(null, text, text.length, list, true,
                 committed.codePointCount(0, committed.length))
         }

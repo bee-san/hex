@@ -32,6 +32,19 @@
     <string name="keyboard_note_japanese_unavailable">Japanese typing isn’t working on this build</string>
     <!-- Mozc started without its dictionary (its minimal engine): kana only, no words. Said once, as above. -->
     <string name="keyboard_note_japanese_dictionary">Japanese typing’s dictionary didn’t load: kana only</string>
+    <!-- The 変換 key on 日本語's bottom row: a tap converts or steps to the next candidate, a hold cancels the composition. -->
+    <string name="keyboard_henkan">変換</string>
+    <string name="keyboard_henkan_cancel">Cancel the composition</string>
+    <!-- The strip's ▾ while composing on 日本語: opens Mozc's whole candidate list over the keys. -->
+    <string name="keyboard_candidates_open">All candidates</string>
+    <!-- The candidate window's category label, from Mozc's CandidateList.category (CONVERSION, PREDICTION and SUGGESTION). -->
+    <string name="keyboard_category_conversion">変換</string>
+    <string name="keyboard_category_prediction">予測</string>
+    <string name="keyboard_candidates_previous">Previous candidates</string>
+    <string name="keyboard_candidates_next">Next candidates</string>
+    <string name="keyboard_candidates_close">Close candidates</string>
+    <string name="keyboard_candidates_cell">%1$s, %2$s</string>
+    <string name="keyboard_candidates_page" translatable="false">%1$d/%2$d</string>
     <string name="keyboard_note_dismiss">Dismiss</string>
     <!-- Labs › Keyboard › Learn new words: a spelling kept as typed joined the personal dictionary; tapping the line
          takes it out again. %1$s is the word. -->
