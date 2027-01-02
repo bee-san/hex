@@ -68,7 +68,7 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
     private val words = List(3) { Word(context) }
     private val measurePaint = TextPaint()
     private val dividers = List(2) { View(context) }
-    private var offered = arrayOfNulls<String>(3)
+    private var offered = arrayOfNulls<Suggestion>(3)
     private val menuKey = TextView(context)
     // The tools in the hint's place while the strip has nothing else to show (Labs › Keyboard ›
     // Keyboard tools): emoji, paste, Hex's Keyboard settings and undo of the last autocorrection.
@@ -78,6 +78,10 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
     private val toolClipboard = toolButton(R.drawable.ic_clipboard, R.string.keyboard_menu_clipboard) { host.openClipboard() }
     private val toolSettings = toolButton(R.drawable.ic_settings, R.string.keyboard_tool_settings) { ime.openKeyboardSettings() }
     private val toolUndo = toolButton(R.drawable.ic_undo, R.string.keyboard_tool_undo) { ime.engine.undoAutocorrection() }
+    // 日本語 while composing: the strip's ▾ opens Mozc's whole candidate list over the keys (iOS Japanese's expand chevron).
+    private val candidatesKey = toolButton(R.drawable.ic_candidates_expand, R.string.keyboard_candidates_open) {
+        ime.engine.openJapaneseCandidates()
+    }
     private val clipboard = context.getSystemService(ClipboardManager::class.java)
     // Labs › Keyboard › Keyboard tools between words: a key at the line's start that swaps the suggestions for the
     // tools and back. The tools stay until the suggestions change (typing, a pick, another field).
@@ -182,7 +186,7 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
             }
             slotViews[i].apply {
                 isFocusable = true
-                setOnClickListener { host.flushRollover(); offered[i]?.let(ime.engine::pickSuggestion) }
+                setOnClickListener { host.flushRollover(); offered[i]?.let { ime.engine.pickSuggestion(it.text, it.id) } }
                 addView(words[i], LayoutParams(LayoutParams.WRAP_CONTENT, dp(30), Gravity.CENTER))
             }
             slotRow.addView(slotViews[i], LinearLayout.LayoutParams(0, -1, 1f))
@@ -249,6 +253,7 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         copyRow.addView(copyClose, LinearLayout.LayoutParams(dp(40), -1))
         copyRow.visibility = GONE
         idleRow.addView(copyRow, LinearLayout.LayoutParams(0, -1, 1f))
+        idleRow.addView(candidatesKey, LinearLayout.LayoutParams(dp(36), -1))
         menuKey.apply {
             useInter(550); gravity = Gravity.CENTER; setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f); setTextColor(ink)
             setOnClickListener { host.flushRollover(); if (choosing) host.closeMenu() else host.openMenu() }
@@ -363,7 +368,7 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         // back in the next field.
         if (slots.any { it?.kind == Suggestion.Kind.Typed } || ime.engine.swiping) notice = null
         val shown = List(Suggestion.SLOTS) { slots.getOrNull(it) }
-        val next = Array(Suggestion.SLOTS) { shown[it]?.text }
+        val next = Array(Suggestion.SLOTS) { shown[it] }
         // New suggestions (a letter typed, a word picked, another field) bring them back from the tools key's swap.
         if (!next.contentEquals(offered)) toolsPinned = false
         offered = next
@@ -509,6 +514,7 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         }
         inlineArea.visibility = if (chips) VISIBLE else GONE
         toolsKey.visibility = if (swap) VISIBLE else GONE
+        candidatesKey.visibility = if (show && ime.engine.japaneseCandidatesAvailable) VISIBLE else GONE
         toolsKey.isActivated = pinned
         toolsKey.contentDescription = context.getString(if (pinned) R.string.keyboard_tools_hide else R.string.keyboard_tools_show)
         slotRow.visibility = if (show) VISIBLE else GONE

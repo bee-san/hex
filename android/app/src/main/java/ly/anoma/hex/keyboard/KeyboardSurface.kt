@@ -1,5 +1,6 @@
 package ly.anoma.hex.keyboard
 
+import ly.anoma.hex.keyboard.japanese.CandidateWindow
 import ly.anoma.hex.keyboard.japanese.JapaneseProblem
 import ly.anoma.hex.typing.Suggestion
 
@@ -17,4 +18,6 @@ internal interface KeyboardSurface {
     fun toolsChanged() {}
     /** Japanese typing can't run properly ([problem]): the strip says so, once. */
     fun japaneseNotice(problem: JapaneseProblem) {}
+    /** The 日本語 candidate window over the keys, or null when it is closed. */
+    fun japaneseCandidates(window: CandidateWindow?) {}
 }

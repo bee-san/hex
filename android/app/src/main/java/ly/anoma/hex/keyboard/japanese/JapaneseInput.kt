@@ -3,12 +3,14 @@ package ly.anoma.hex.keyboard.japanese
 import android.content.Context
 import android.os.SystemClock
 import ly.anoma.hex.keyboard.KeyboardTextTarget
+import ly.anoma.hex.typing.Suggestion
 
 /** Japanese typing on the 日本語 layout: romaji typed on the letter keys becomes hiragana, shown underlined while it is
- * being written, with Mozc's words for it in the strip. Space converts (again to step through the choices), a word in the
- * strip types that word, Enter types the text as it stands, and Delete takes back what was typed into it. Delete right
- * after a conversion commits puts the hiragana composition back. Marks and digits that Mozc doesn't take type the
- * composition first. */
+ * being written, with Mozc's first candidates in the strip. Space and the 変換 key convert (again to step through the
+ * choices), the strip's ▾ opens the candidate window over the keys (Mozc's whole list, up to [CandidateWindow.LIMIT],
+ * in pages), a word in the strip or the window types it by its Mozc id, Enter types the text as it stands, and Delete
+ * takes back what was typed into it. Delete right after a conversion commits puts the hiragana composition back. A
+ * hold on 変換 cancels the composition. Marks and digits that Mozc doesn't take type the composition first. */
 internal class JapaneseInput(
     private val composer: JapaneseComposer,
     private val clock: () -> Long = { SystemClock.uptimeMillis() },
@@ -19,6 +21,8 @@ internal class JapaneseInput(
     private var engine: JapaneseEngine? = null
     private var tried = false
     private var candidates: List<JapaneseEngine.Candidate> = emptyList()
+    private var focused = 0
+    private var category: CandidateCategory? = null
     private val undo = JapaneseUndo()
 
     /** Whether there is text being written. */
@@ -27,6 +31,16 @@ internal class JapaneseInput(
 
     /** The strip's words for the text being written, best first. */
     val words: List<String> get() = candidates.map { it.text }
+
+    /** The strip's candidates: the first [Suggestion.SLOTS] of Mozc's list, best first, each with the id [pick] takes. */
+    val slots: List<JapaneseEngine.Candidate> get() = candidates.take(Suggestion.SLOTS)
+
+    /** The candidate window while it is open, or null. */
+    var window: CandidateWindow? = null
+        private set
+
+    /** Whether there is a list for the strip's ▾ to open the candidate window on. */
+    val canOpenCandidates get() = composing && candidates.isNotEmpty()
 
     /** Why Japanese typing can't run properly, for the strip to show once; null once shown, or when all is well. */
     var notice: JapaneseProblem? = null
@@ -68,7 +82,29 @@ internal class JapaneseInput(
     fun space(target: KeyboardTextTarget): Boolean {
         if (!composing) { undo.clear(); return false }
         undo.clear()
-        return committed(engine?.space(), target)
+        return committed(engine?.space(), target, keepWindow = true)
+    }
+
+    /** The 変換 key: converts or steps to the next candidate like Space while something is being written; with nothing
+     * composing it does nothing. */
+    fun henkan(target: KeyboardTextTarget): Boolean {
+        if (!composing) { undo.clear(); return false }
+        val m = session() ?: return false
+        undo.clear()
+        return committed(m.space(), target, keepWindow = true)
+    }
+
+    /** The 変換 key held (or a second key): cancels the composition, as Mozc's REVERT does (it drops the composition
+     * without typing it), and the field's underlined text goes with it. */
+    fun cancel(target: KeyboardTextTarget): Boolean {
+        if (!composing) return false
+        undo.clear()
+        engine?.revert()
+        target.compose("")
+        target.finishComposing()
+        unreported++; editedAt = clock()
+        composing = false; candidates = emptyList(); window = null
+        return true
     }
 
     fun enter(target: KeyboardTextTarget): Boolean {
@@ -87,16 +123,36 @@ internal class JapaneseInput(
         return composing && show(engine?.backspace(), target)
     }
 
-    /** Types the strip's [text]; false when it isn't one of Mozc's words. */
-    fun pick(text: String, target: KeyboardTextTarget): Boolean {
-        val candidate = candidates.firstOrNull { it.text == text } ?: return false
+    /** Types Mozc's candidate [id] (the strip's or the candidate window's, from CandidateWord.id); a null [id] falls
+     * back to the first candidate with [text], for callers that only know the word. False when there is neither. */
+    fun pick(text: String, id: Int?, target: KeyboardTextTarget): Boolean {
+        val chosen = id ?: candidates.firstOrNull { it.text == text }?.id ?: return false
         undo.clear()
-        return committed(engine?.pick(candidate.id), target)
+        return committed(engine?.pick(chosen), target)
     }
 
+    /** Opens the candidate window on Mozc's list, up to [CandidateWindow.LIMIT] candidates; false when there is
+     * nothing to show. */
+    fun openCandidates(): Boolean {
+        if (!canOpenCandidates) return false
+        window = CandidateWindow.of(candidates, focused, category)
+        return true
+    }
+
+    /** Turns the open window's page by [delta] (◀ ▶, a sideways swipe), stopping at the first and last page; returns
+     * the window, or null when it isn't open. */
+    fun pageCandidates(delta: Int): CandidateWindow? {
+        val open = window ?: return null
+        window = open.pagedBy(delta)
+        return window
+    }
+
+    /** Closes the candidate window without touching the composition. */
+    fun closeCandidates() { window = null }
+
     /** Shows a conversion's answer, remembering a commit so the next Delete can put the composition back. */
-    private fun committed(shown: JapaneseEngine.Shown?, target: KeyboardTextTarget): Boolean {
-        if (!show(shown, target)) return false
+    private fun committed(shown: JapaneseEngine.Shown?, target: KeyboardTextTarget, keepWindow: Boolean = false): Boolean {
+        if (!show(shown, target, keepWindow)) return false
         if (shown != null && shown.committed != null && shown.composing.isEmpty()) undo.remember(shown.committed)
         return true
     }
@@ -116,7 +172,7 @@ internal class JapaneseInput(
             target.finishComposing()
         }
         engine?.resetContext()
-        composing = false; candidates = emptyList()
+        composing = false; candidates = emptyList(); window = null
     }
 
     /** Another key or menu took over: the next Delete is an ordinary Delete. */
@@ -129,7 +185,7 @@ internal class JapaneseInput(
         unreported = 0
         if (!composing && candidates.isEmpty()) return
         engine?.revert(); engine?.resetContext()
-        composing = false; candidates = emptyList()
+        composing = false; candidates = emptyList(); window = null
     }
 
     /** Whether the field's selection report means the composition was let go of: the field's own composition is gone
@@ -142,7 +198,7 @@ internal class JapaneseInput(
         return composing && (start < 0 || selStart != selEnd || selStart != end)
     }
 
-    private fun show(shown: JapaneseEngine.Shown?, target: KeyboardTextTarget): Boolean {
+    private fun show(shown: JapaneseEngine.Shown?, target: KeyboardTextTarget, keepWindow: Boolean = false): Boolean {
         shown ?: return false
         // One batch, so the field reports the finished state once: a commit then a new composition never reads as the
         // composition lost.
@@ -160,6 +216,15 @@ internal class JapaneseInput(
         }
         composing = shown.composing.isNotEmpty()
         candidates = if (composing) shown.candidates else emptyList()
+        focused = shown.focused
+        category = shown.category
+        // The window follows the focus while converting (Space, 変換); typing or a commit closes it.
+        window = when {
+            !composing -> null
+            window == null -> null
+            keepWindow -> CandidateWindow.follow(candidates, focused, category)
+            else -> null
+        }
         return true
     }
 }

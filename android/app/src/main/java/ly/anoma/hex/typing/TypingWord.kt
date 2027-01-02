@@ -10,8 +10,10 @@ internal data class Correction(val original: String, val replacement: String)
 /** One slot of the suggestion strip. [Kind.Typed] keeps what was typed as typed; [Kind.Fix] is what
  * space will put in its place (shown highlighted); [Kind.Word] a completion or another reading;
  * [Kind.Next] a word that may follow, offered after a space; [Kind.Emoji] the word's own emoji
- * (Labs › Keyboard › Emoji suggestions), kept in the last slot. */
-internal data class Suggestion(val text: String, val kind: Kind) {
+ * (Labs › Keyboard › Emoji suggestions), kept in the last slot. [id] is the candidate id the word
+ * stands for when the typing model has one (日本語's Mozc candidates): picking sends it, so two
+ * candidates with the same word are told apart. */
+internal data class Suggestion(val text: String, val kind: Kind, val id: Int? = null) {
     enum class Kind { Typed, Fix, Word, Next, Emoji }
 
     companion object {

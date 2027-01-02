@@ -101,6 +101,8 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
     /** The menu's height is the keys' height for the page, the number row included, so opening it
      * never resizes the keyboard. */
     val menuHeight get() = upperHeight(current) + rowHeight + bottomExtra + reach
+    /** The letter rows' height above the bottom row (the number row included), where the candidate window sits. */
+    val rowsHeight get() = upperHeight(current) + reach
     private val letters = LinkedHashMap<Char, KeyCap>()
     private var grid: KeyGrid? = null
     private var pendingAccents: Runnable? = null
@@ -125,6 +127,8 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
     private val comma: KeyCap
     private val emojiKey: KeyCap
     private val period: KeyCap
+    // 日本語's letters: converts or steps to the next candidate while composing, a hold cancels the composition.
+    private val henkan: KeyCap
     // SwiftKey layout's {&= page: four marks between space and enter, gone on every other page.
     private val markKeys = ArrayList<KeyCap>()
     // SwiftKey layout's held comma: the dictation its hold is about to start, and the key whose hold started one.
@@ -378,6 +382,15 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
         enterIcon.setImageResource(R.drawable.ic_enter)
         enterIcon.imageTintList = ColorStateList.valueOf(ink)
         enterKey.face.addView(enterIcon, FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
+        henkan = caps.cap(context.getString(R.string.keyboard_henkan), context.getString(R.string.keyboard_henkan), modifier, 17f) {
+            ime.engine.henkan()
+        }
+        henkan.textEntry = false
+        henkan.longClickLabel = context.getString(R.string.keyboard_henkan_cancel)
+        henkan.isLongClickable = true
+        henkan.setOnLongClickListener { ime.engine.cancelJapanese(); true }
+        HenkanKey.install(henkan) { ime.engine.cancelJapanese() }
+        henkan.visibility = GONE
         repeat(KeyboardLetters.SWIFTKEY_BOTTOM.length) { i ->
             val mark = KeyboardLetters.SWIFTKEY_BOTTOM[i].toString()
             val k = caps.cap(mark, mark) { ime.engine.type(mark) }
@@ -388,7 +401,9 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
             markKeys.add(k)
         }
         var at = 0f
-        for ((key, width) in gboardBottom()) { bottom.add(key, at, width); at += width }
+        for ((key, width) in listOf(modeKey to KeyboardMetrics.MODE, comma to KeyboardMetrics.COMMA, emojiKey to KeyboardMetrics.EMOJI,
+            spaceKey to KeyboardMetrics.SPACE_WITH_HENKAN, henkan to KeyboardMetrics.HENKAN, period to KeyboardMetrics.PERIOD,
+            enterKey to KeyboardMetrics.ENTER)) { bottom.add(key, at, width); at += width }
         for (k in markKeys) bottom.add(k, 10f, 0f)
         for (k in listOf(spaceTwin, bottomMiddle)) { bottom.add(k, 10f, 0f); k.visibility = GONE }
         // Gboard's emoji panel ends with ABC and delete; Hex puts a space bar between them.
@@ -406,9 +421,19 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
         addView(emojiBottom, LayoutParams(LayoutParams.MATCH_PARENT, rowHeight + bottomExtra))
     }
 
-    /** Gboard's bottom row, in tenths: ?123, comma, emoji, space, period, enter. */
-    private fun gboardBottom() = listOf(modeKey to KeyboardMetrics.MODE, comma to KeyboardMetrics.COMMA, emojiKey to KeyboardMetrics.EMOJI,
-        spaceKey to KeyboardMetrics.SPACE, period to KeyboardMetrics.PERIOD, enterKey to KeyboardMetrics.ENTER)
+    /** Gboard's bottom row, in tenths: ?123, comma, emoji, space, period, enter. On 日本語's letters 変換 sits beside
+     * the space bar, between space and period, space narrower by its width. */
+    private fun gboardBottom(page: KeyboardPage?): List<Pair<KeyCap, Float>> {
+        val row = ArrayList<Pair<KeyCap, Float>>()
+        row += modeKey to KeyboardMetrics.MODE
+        row += comma to KeyboardMetrics.COMMA
+        row += emojiKey to KeyboardMetrics.EMOJI
+        row += spaceKey to (if (page?.henkan == true) KeyboardMetrics.SPACE_WITH_HENKAN else KeyboardMetrics.SPACE)
+        if (page?.henkan == true) row += henkan to KeyboardMetrics.HENKAN
+        row += period to KeyboardMetrics.PERIOD
+        row += enterKey to KeyboardMetrics.ENTER
+        return row
+    }
 
     /** The bottom row's keys for [page], moved and hidden in place so a finger already on one (?123 switching pages
      * as it goes down) keeps its press. Labs › Keyboard › SwiftKey layout: emoji before the comma on the letters; on
@@ -417,7 +442,7 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
         val marks = page.bottomMarks
         val mode = KeyboardMetrics.MODE; val enter = KeyboardMetrics.ENTER
         val keys: List<Pair<KeyCap, Float>> = when {
-            !page.swiftKey -> gboardBottom()
+            !page.swiftKey -> gboardBottom(page)
             marks.isNotEmpty() -> listOf(modeKey to mode, spaceKey to 10f - mode - enter - marks.length) +
                 markKeys.take(marks.length).map { it to 1f } + (enterKey to enter)
             page.symbols -> listOf(modeKey to mode, comma to KeyboardMetrics.COMMA, spaceKey to KeyboardMetrics.SPACE + KeyboardMetrics.EMOJI,
@@ -426,7 +451,7 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
                 spaceKey to KeyboardMetrics.SPACE, period to KeyboardMetrics.PERIOD, enterKey to enter)
         }
         val shown = keys.mapTo(HashSet()) { it.first }
-        for (k in listOf(modeKey, comma, emojiKey, spaceKey, period, enterKey) + markKeys) {
+        for (k in listOf(modeKey, comma, emojiKey, spaceKey, henkan, period, enterKey) + markKeys) {
             val visibility = if (k in shown) VISIBLE else GONE
             if (k.visibility != visibility) { if (visibility == GONE) k.isPressed = false; k.visibility = visibility }
         }

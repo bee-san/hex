@@ -152,6 +152,37 @@ class JapaneseMozcTest {
         assertEquals("  Dictionary file: noBackupFilesDir/mozc/mozc.data 10 bytes, APK asset 20 bytes (different)", minimal[1])
     }
 
+    @Test fun theCandidateListCarriesMozcsCategoryFocusedIndexAndAnnotations() {
+        val list = ProtoWriter().int(1, 1) // CandidateList.focused_index = the second candidate
+            .message(2, ProtoWriter().int(1, 42).string(4, "日本"))
+            .message(2, ProtoWriter().int(1, 43).string(4, "日本")
+                .message(5, ProtoWriter().string(3, "カタカナ").string(4, "2"))) // CandidateWord.annotation
+            .int(3, 1) // CandidateList.category = PREDICTION
+        val reply = ProtoWriter().message(2, ProtoWriter().int(1, 7).int(3, 1).message(14, list)).toBytes()
+        val mozc = Mozc.open { command ->
+            val type = input(command)?.long(1)
+            if (type == 1L || type == 17L) ProtoWriter().message(2, ProtoWriter().int(1, 7)).toBytes() else reply
+        }!!
+        val shown = mozc.type('k')!!
+        assertEquals(CandidateCategory.Prediction, shown.category)
+        assertEquals(1, shown.focused)
+        assertEquals(listOf(JapaneseEngine.Candidate(42, "日本"),
+            JapaneseEngine.Candidate(43, "日本", description = "カタカナ", shortcut = "2")), shown.candidates)
+    }
+
+    @Test fun aCandidateListWithoutAFocusedIndexOrCategoryIsAConversionFocusedOnTheFirst() {
+        val list = ProtoWriter().message(2, ProtoWriter().int(1, 42).string(4, "火"))
+        val reply = ProtoWriter().message(2, ProtoWriter().int(1, 7).int(3, 1).message(14, list)).toBytes()
+        val mozc = Mozc.open { command ->
+            val type = input(command)?.long(1)
+            if (type == 1L || type == 17L) ProtoWriter().message(2, ProtoWriter().int(1, 7)).toBytes() else reply
+        }!!
+        val shown = mozc.type('k')!!
+        assertEquals(CandidateCategory.Conversion, shown.category)
+        assertEquals(0, shown.focused)
+        assertEquals(listOf(JapaneseEngine.Candidate(42, "火")), shown.candidates)
+    }
+
     private fun input(command: ByteArray): Proto? = Proto(command).message(1) // Command.input
 
     /** An Output with a committed result, a two-letter composition (as a group, as Mozc sends Preedit.Segment) and two
