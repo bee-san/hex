@@ -222,8 +222,12 @@ internal class KeyboardEngine(
     /** Text about to go in some other way than Mozc's (dictation, a paste, the ?123 page's keys): what Mozc was
      * writing is typed first, as it stands, so the field's composition isn't replaced by it. */
     fun settleJapanese() {
-        japaneseInput?.takeIf { it.composing }?.let { it.finish(target); showStrip(emptyList()) }
+        val input = japaneseInput ?: return
+        if (input.composing) { input.finish(target); showStrip(emptyList()) } else input.clearUndo()
     }
+
+    /** The Hex menu is opening over the keys: the composition is typed first, as it stands. */
+    fun menuOpened() = settleJapanese()
 
     private fun endComposing() {
         if (!composing) return
@@ -302,6 +306,8 @@ internal class KeyboardEngine(
         typed?.left()
         tracker.finish()
         edited()
+        // A composition still open when the editor restarts is typed as it stands, and Mozc forgets the field.
+        japaneseInput?.leave(target)
         // The previous field's word, composing region and all, is gone with it.
         composing = false; composingStart = -1; hangul.reset()
         editor = attribute
@@ -531,6 +537,7 @@ internal class KeyboardEngine(
     /** ?123 and ABC. A word being typed goes along, as on Gboard and iPhone Hex: its strip stays, a mark on the
      * symbol page ends it as on the letters ("teh" ?123 "?" is "the?"), and back on the letters it goes on. */
     fun mode() {
+        settleJapanese()
         if (shift.held) {
             shift.typed()
             shift.up()
@@ -548,7 +555,7 @@ internal class KeyboardEngine(
         pad = null; symbols = false; more = false; shift.forgetTap(); showPlane()
     }
     /** A pad's own switches: the phone pad's symbols and back, the symbol page's 1234 key. */
-    fun pad(next: Pad) { adaptive?.forget(); resetTyping(); clearSpaces(); showStrip(emptyList()); pad = next; symbols = true; more = false; showPlane() }
+    fun pad(next: Pad) { settleJapanese(); adaptive?.forget(); resetTyping(); clearSpaces(); showStrip(emptyList()); pad = next; symbols = true; more = false; showPlane() }
     /** The symbol pad's !?#: back to the symbol page. */
     fun symbolsPage() { adaptive?.forget(); resetTyping(); pad = null; symbols = true; more = false; showPlane() }
     private fun resetTyping() {
@@ -1015,7 +1022,16 @@ internal class KeyboardEngine(
     fun space(point: KeyPoint? = null, grid: KeyGrid? = null) {
         if (searched(" ")) return
         if (!target.connected) return
-        japaneseTyping()?.let { input -> if (input.space(target)) { edited(); showJapanese(input); return } } ?: settleJapanese()
+        japaneseTyping()?.let { input ->
+            if (input.space(target)) { edited(); showJapanese(input); return }
+            if (input.composing) return
+            // 日本語 with nothing composing: a plain half-width space. English's double-space full stop and word model
+            // never run on the 日本語 layout.
+            keyIn(); edited(); resetTyping(); clearSpaces()
+            if (commitToTarget(" ")) showStrip(emptyList())
+            inputDone()
+            return
+        }
         keyIn()
         edited()
         // The word a physical keyboard typed is composing text: a space replaces it, so it becomes plain text first.
@@ -1034,8 +1050,8 @@ internal class KeyboardEngine(
                 return
             }
             sameAnchor(pickedAnchor, b) -> { clearSpaces(); spaceAnchor = b; spaceAt = now; showPredictions(b); return }
-            (word != null || (wordField && literalLayout)) && !exactField && sameAnchor(spaceAnchor, b) &&
-                now - spaceAt <= SpaceRules.DOUBLE_SPACE_MS && SpaceRules.periodFits(b) -> {
+            (word != null || (wordField && literalLayout)) && !exactField && layoutLanguage() != Spoken.Japanese &&
+                sameAnchor(spaceAnchor, b) && now - spaceAt <= SpaceRules.DOUBLE_SPACE_MS && SpaceRules.periodFits(b) -> {
                 clearSpaces()
                 if (replace(" ", ". ")) { resetTyping(); showPredictions(advanceBefore(b, 1, ". ")); inputDone(); return }
             }
@@ -1318,7 +1334,8 @@ internal class KeyboardEngine(
 
     /** The editor or the keyboard went away: forget the word, never carry it to the next field. */
     fun leave() {
-        japaneseInput?.let { if (it.composing) { target.finishComposing(); it.lost() } }
+        // A composition still open is typed as it stands, and Mozc forgets the field: the next field never replaces it.
+        japaneseInput?.leave(target)
         // The keyboard may go before the field does: what was typed is read while the field is still there.
         typed?.sending()
         tracker.finish(); main?.removeCallbacks(checkDictation)

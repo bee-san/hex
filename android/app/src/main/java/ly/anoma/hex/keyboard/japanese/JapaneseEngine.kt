@@ -4,8 +4,10 @@ package ly.anoma.hex.keyboard.japanese
  * keyboard should now show, or null when the engine gave no answer. */
 internal interface JapaneseEngine {
     /** What Mozc answered: text to type now ([committed]), the composition to show underlined ([composing], its cursor
-     * at [cursor]), and the candidates for the strip, each with the id [pick] takes. */
-    data class Shown(val committed: String?, val composing: String, val cursor: Int, val candidates: List<Candidate>, val consumed: Boolean)
+     * at [cursor]), and the candidates for the strip, each with the id [pick] takes. [deleted] is how many characters of
+     * text already in the field go before the composition (Mozc's Output.deletion_range, used by [undo]). */
+    data class Shown(val committed: String?, val composing: String, val cursor: Int, val candidates: List<Candidate>,
+                     val consumed: Boolean, val deleted: Int = 0)
     data class Candidate(val id: Int, val text: String)
 
     /** A typed character: a romaji letter or a mark. */
@@ -17,6 +19,9 @@ internal interface JapaneseEngine {
     fun submit(): Shown?
     /** Types candidate [id] (from [Shown.candidates]). */
     fun pick(id: Int): Shown?
+    /** Undoes a commit: puts back the composition as it was before the conversion ended it (the hiragana reading)
+     * and says in [Shown.deleted] how much committed text to delete first. */
+    fun undo(): Shown?
     /** Drops the composition without typing it. */
     fun revert()
     /** Forgets the text before the cursor, after the cursor moved or the field changed. */

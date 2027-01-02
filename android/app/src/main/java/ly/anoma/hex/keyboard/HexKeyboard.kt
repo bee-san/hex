@@ -619,6 +619,7 @@ class HexKeyboard : InputMethodService() {
     }
 
     internal fun nextIme() {
+        engine.settleJapanese()
         capture.cancel()
         if (!switchToNextInputMethod(false)) getSystemService(InputMethodManager::class.java).showInputMethodPicker()
     }

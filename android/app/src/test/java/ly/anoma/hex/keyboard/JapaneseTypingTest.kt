@@ -20,7 +20,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Japanese typing on the 日本語 layout: the composer's seam around Mozc, driven by a fake engine (romaji pairs become
- * kana, space steps a small candidate list), the strip's notice when Mozc can't run, and the space-bar flick. */
+ * kana, space steps a small candidate list), the strip's notice when Mozc can't run, the space-bar flick, Delete-undo
+ * after a conversion and the paths that end a composition. */
 class JapaneseTypingTest {
     @Test fun romajiLettersComposeInTheFieldAndTheStripShowsTheEnginesCandidates() {
         val h = Harness()
@@ -136,14 +137,298 @@ class JapaneseTypingTest {
         assertFalse(h.editor.composed.any { it.isNotEmpty() })
     }
 
+    // Delete-undo, cursor moves, Enter, Space and the paths that end a composition.
+
+    @Test fun deleteAfterACommittedCandidatePutsTheHiraganaBackAndSpaceConvertsAgain() {
+        val h = Harness()
+        h.type("nihongo")
+        assertEquals("にほんご", h.editor.text.toString())
+        h.engine.space()
+        assertEquals(listOf("二本語", "日本語", "日本後"), h.shownWords())
+        val third = h.shownWords()[2]
+        h.engine.pickSuggestion(third)
+        assertEquals(third, h.editor.text.toString())
+        assertEquals(-1, h.editor.composingStart)
+
+        h.engine.delete()
+        assertEquals("undo", h.engineUnderTest.calls.last())
+        assertEquals("にほんご", h.editor.text.toString())
+        assertEquals(0 to 4, h.editor.composingStart to h.editor.composingEnd)
+        assertEquals(listOf("二本語", "日本語", "日本後"), h.shownWords())
+
+        h.engine.space()
+        assertEquals("日本語", h.editor.text.toString())
+        assertTrue(h.editor.composingStart >= 0)
+    }
+
+    @Test fun aDeleteAfterTheUndoConversionGoesBackToMozc() {
+        val h = Harness()
+        h.type("nihongo")
+        h.engine.space()
+        h.engine.pickSuggestion(h.shownWords()[2])
+        h.engine.delete()
+        assertEquals("にほんご", h.editor.text.toString())
+        assertEquals("undo", h.engineUnderTest.calls.last())
+
+        // Space converts the restored composition again...
+        h.engine.space()
+        assertEquals("日本語", h.editor.text.toString())
+        // ...and Delete is Mozc's Backspace again: first it cancels the conversion, then takes the last kana off.
+        h.engine.delete()
+        assertEquals("backspace", h.engineUnderTest.calls.last())
+        assertEquals("にほんご", h.editor.text.toString())
+        h.engine.delete()
+        assertEquals("backspace", h.engineUnderTest.calls.last())
+        assertEquals("にほん", h.editor.text.toString())
+        assertEquals(0 to 3, h.editor.composingStart to h.editor.composingEnd)
+    }
+
+    @Test fun aSecondDeleteAfterTheUndoGoesBackToMozc() {
+        val h = Harness()
+        h.type("nihongo")
+        h.engine.space()
+        h.engine.pickSuggestion(h.shownWords()[2])
+        h.engine.delete()
+        assertEquals("undo", h.engineUnderTest.calls.last())
+        assertEquals("にほんご", h.editor.text.toString())
+        // The next Delete is Mozc's again: one kana back.
+        h.engine.delete()
+        assertEquals("backspace", h.engineUnderTest.calls.last())
+        assertEquals("にほん", h.editor.text.toString())
+        assertEquals(0 to 3, h.editor.composingStart to h.editor.composingEnd)
+    }
+
+    @Test fun deleteRightAfterAnEnterCommitUndoesIt() {
+        val h = Harness()
+        h.type("ka")
+        h.engine.enter()
+        assertEquals("か", h.editor.text.toString())
+        assertEquals(-1, h.editor.composingStart)
+        h.engine.delete()
+        assertEquals("undo", h.engineUnderTest.calls.last())
+        assertEquals("か", h.editor.text.toString())
+        assertEquals(0 to 1, h.editor.composingStart to h.editor.composingEnd)
+    }
+
+    @Test fun aDeleteAfterAnotherKeyDoesNotUndoTheCommit() {
+        val h = Harness()
+        h.type("ka")
+        h.engine.space()
+        h.engine.pickSuggestion("日")
+        assertEquals("日", h.editor.text.toString())
+        // A space on 日本語 with nothing composing is a plain space, and it ends the undo the conversion offered.
+        h.engine.space()
+        assertEquals("日 ", h.editor.text.toString())
+        h.engine.delete()
+        assertEquals("日", h.editor.text.toString())
+        assertFalse(h.engineUnderTest.calls.contains("undo"))
+    }
+
+    @Test fun aDeleteAfterTheTextFieldMovedDoesNotUndoTheCommit() {
+        val h = Harness(initial = "ab")
+        h.type("ka")
+        h.engine.space()
+        h.engine.pickSuggestion("日")
+        assertEquals("ab日", h.editor.text.toString())
+        // The field's text (or cursor) moved on without the keyboard: the committed word is no longer right before it.
+        h.editor.cursor = 0
+        h.engine.delete()
+        assertFalse(h.engineUnderTest.calls.contains("undo"))
+        assertEquals("ab日", h.editor.text.toString())
+        assertEquals(-1, h.editor.composingStart)
+    }
+
+    @Test fun aLateSelectionReportWithinASecondOfOurOwnEditIsNotTheFieldLettingGo() {
+        val h = Harness()
+        h.type("ka")
+        // The field reports the composition gone a moment after the keyboard's own edit: that is the late report of
+        // "k" replaced by "か", not the field letting go.
+        h.now = 1_500L
+        h.engine.compositionRegion(-1, -1, 0, 0)
+        assertEquals("か", h.editor.text.toString())
+        assertTrue(h.editor.composingStart >= 0)
+        assertFalse(h.engineUnderTest.calls.contains("revert"))
+
+        // A second later the same report is the field letting go: the text stays as written and Mozc starts afresh.
+        h.now = 2_600L
+        h.engine.compositionRegion(-1, -1, 0, 0)
+        assertEquals("か", h.editor.text.toString())
+        assertEquals(-1, h.editor.composingStart)
+        assertTrue(h.engineUnderTest.calls.contains("revert"))
+        assertTrue(h.engineUnderTest.calls.contains("resetContext"))
+    }
+
+    @Test fun aCursorMovedInsideTheCompositionEndsItAsWritten() {
+        val h = Harness()
+        h.type("ka")
+        assertEquals("か", h.editor.text.toString())
+        h.now = 3_000L
+        // A tap or arrow key puts the cursor inside the underlined text (0..1): the composition ends as written there.
+        h.engine.compositionRegion(0, 1, 0, 0)
+        assertEquals("か", h.editor.text.toString())
+        assertEquals(-1, h.editor.composingStart)
+        assertTrue(h.editor.cursor == 0 || h.editor.cursor == 1)
+        assertTrue(h.engineUnderTest.calls.contains("revert"))
+        assertTrue(h.shownWords().isEmpty())
+    }
+
+    @Test fun aCursorMovedOutsideTheCompositionKeepsItAsShownAndResetsMozc() {
+        val h = Harness(initial = "ab")
+        h.type("ka")
+        assertEquals("abか", h.editor.text.toString())
+        h.now = 3_000L
+        h.engine.compositionRegion(-1, -1, 0, 0)
+        assertEquals("abか", h.editor.text.toString())
+        assertEquals(-1, h.editor.composingStart)
+        assertTrue(h.engineUnderTest.calls.contains("revert"))
+        assertTrue(h.engineUnderTest.calls.contains("resetContext"))
+        assertTrue(h.shownWords().isEmpty())
+    }
+
+    @Test fun enterWhileComposingCommitsAndAddsNoNewline() {
+        val h = Harness(multiline = true)
+        h.type("ka")
+        h.engine.enter()
+        assertEquals("か", h.editor.text.toString())
+        assertFalse(h.editor.text.contains("\n"))
+        assertEquals(-1, h.editor.composingStart)
+        assertTrue(h.engineUnderTest.calls.contains("submit"))
+    }
+
+    @Test fun spaceWithNothingComposingOnJapaneseIsPlainAndDoubleSpaceNeverMakesAFullStop() {
+        val h = Harness()
+        h.engine.space()
+        h.engine.space()
+        assertEquals("  ", h.editor.text.toString())
+        assertFalse(h.editor.text.contains("."))
+        assertTrue(h.shownWords().isEmpty())
+        assertTrue(h.engineUnderTest.calls.isEmpty())
+    }
+
+    @Test fun aDictationStartCommitsTheCompositionFirst() {
+        val log = ArrayList<String>()
+        val h = Harness(log = log, composer = FakeComposer(FakeEngine(log)))
+        h.type("ka")
+        h.engine.clearForDictation()
+        assertEquals("か", h.editor.text.toString())
+        assertEquals(-1, h.editor.composingStart)
+        assertTrue(h.engineUnderTest.calls.contains("submit"))
+        assertTrue(log.indexOf("engine:submit") in 0 until log.indexOf("commit:か"))
+    }
+
+    @Test fun aDictationInsertCommitsTheCompositionBeforeItsText() {
+        val log = ArrayList<String>()
+        val h = Harness(log = log, composer = FakeComposer(FakeEngine(log)))
+        h.type("ka")
+        h.engine.insertDictation("hello", "en")
+        val text = h.editor.text.toString()
+        assertTrue(text.startsWith("か"))
+        assertTrue(text.endsWith("hello"))
+        assertEquals(-1, h.editor.composingStart)
+        val submitted = log.indexOf("engine:submit")
+        val dictated = log.indexOfFirst { it.startsWith("commit:") && it.contains("hello") }
+        assertTrue(submitted in 0 until dictated)
+    }
+
+    @Test fun flipLanguageCommitsTheCompositionFirst() {
+        val log = ArrayList<String>()
+        val h = Harness(log = log, composer = FakeComposer(FakeEngine(log)))
+        h.type("ka")
+        // What HexKeyboard.flipLanguage does: settle Japanese, then switch the layout.
+        h.engine.settleJapanese()
+        h.layout = flipped(h.layout).layout!!
+        assertEquals("か", h.editor.text.toString())
+        assertEquals(-1, h.editor.composingStart)
+        assertTrue(h.engineUnderTest.calls.contains("submit"))
+        assertTrue(log.indexOf("engine:submit") in 0 until log.indexOf("commit:か"))
+    }
+
+    @Test fun theHexMenuCommitsTheCompositionFirst() {
+        val h = Harness()
+        h.type("ka")
+        h.engine.menuOpened()
+        assertEquals("か", h.editor.text.toString())
+        assertEquals(-1, h.editor.composingStart)
+        assertTrue(h.engineUnderTest.calls.contains("submit"))
+    }
+
+    @Test fun theSymbolsPageCommitsTheCompositionFirst() {
+        val h = Harness()
+        h.type("ka")
+        h.engine.mode()
+        assertEquals("か", h.editor.text.toString())
+        assertEquals(-1, h.editor.composingStart)
+        assertTrue(h.engineUnderTest.calls.contains("submit"))
+        val calls = h.engineUnderTest.calls.size
+        h.engine.moreSymbols()
+        assertEquals(calls, h.engineUnderTest.calls.size)
+        assertEquals("か", h.editor.text.toString())
+    }
+
+    @Test fun aPasteCommitsTheCompositionFirst() {
+        val log = ArrayList<String>()
+        val h = Harness(log = log, composer = FakeComposer(FakeEngine(log)))
+        h.type("ka")
+        // What HexKeyboard.pasteCopied does: settle Japanese, commit the clipboard text, tell the engine it was pasted.
+        h.engine.settleJapanese()
+        h.editor.commit("paste")
+        h.engine.pasted()
+        assertEquals("かpaste", h.editor.text.toString())
+        assertEquals(-1, h.editor.composingStart)
+        assertTrue(h.engineUnderTest.calls.contains("submit"))
+        assertTrue(log.indexOf("engine:submit") in 0 until log.indexOf("commit:か"))
+        assertTrue(log.indexOf("commit:か") < log.indexOf("commit:paste"))
+    }
+
+    @Test fun switchingKeyboardsCommitsTheCompositionFirst() {
+        val h = Harness()
+        h.type("ka")
+        // What HexKeyboard.nextIme does, and what the leaving field then sees.
+        h.engine.settleJapanese()
+        h.engine.leave()
+        assertEquals("か", h.editor.text.toString())
+        assertEquals(-1, h.editor.composingStart)
+        assertTrue(h.engineUnderTest.calls.contains("submit"))
+    }
+
+    @Test fun leavingTheFieldCommitsTheCompositionAsTyped() {
+        val log = ArrayList<String>()
+        val h = Harness(log = log, composer = FakeComposer(FakeEngine(log)))
+        h.type("ka")
+        h.engine.leave()
+        assertEquals("か", h.editor.text.toString())
+        assertEquals(-1, h.editor.composingStart)
+        assertTrue(h.engineUnderTest.calls.contains("submit"))
+        assertTrue(h.engineUnderTest.calls.contains("resetContext"))
+        assertTrue(log.indexOf("engine:submit") in 0 until log.indexOf("commit:か"))
+    }
+
+    @Test fun switchingFieldsCommitsTheCompositionAsTyped() {
+        val h = Harness()
+        h.type("ka")
+        h.engine.startInput(EditorInfo().apply {
+            inputType = InputType.TYPE_CLASS_TEXT
+            initialSelStart = 1
+            initialSelEnd = 1
+        })
+        assertEquals("か", h.editor.text.toString())
+        assertEquals(-1, h.editor.composingStart)
+        assertTrue(h.engineUnderTest.calls.contains("submit"))
+        assertTrue(h.engineUnderTest.calls.contains("resetContext"))
+    }
+
     private class Harness(
         initial: String = "",
         var layout: Spoken = Spoken.Japanese,
         secure: Boolean = false,
-        val composer: FakeComposer = FakeComposer(FakeEngine()),
+        multiline: Boolean = false,
+        val log: MutableList<String> = ArrayList(),
+        composer: FakeComposer? = null,
     ) {
-        val engineUnderTest: FakeEngine get() = composer.engine!!
-        val editor = ComposingEditor(initial)
+        val fake: FakeComposer = composer ?: FakeComposer(FakeEngine(log))
+        var now = 1_000L
+        val engineUnderTest: FakeEngine get() = fake.engine!!
+        val editor = ComposingEditor(initial, log)
         val notices = ArrayList<JapaneseProblem>()
         var slots: List<Suggestion?> = emptyList()
         val engine = KeyboardEngine(
@@ -152,9 +437,9 @@ class JapaneseTypingTest {
             layoutLanguage = { layout },
             typingLanguage = { null },
             loadDecoder = { error("Japanese has no typing model") },
-            clock = { 1_000L },
+            clock = { now },
             main = null,
-            japanese = { JapaneseInput(composer, clock = { 1_000L }) },
+            japanese = { JapaneseInput(fake, clock = { now }) },
         ).also {
             it.surface = object : KeyboardSurface {
                 override fun showPage(page: KeyboardPage) {}
@@ -163,8 +448,10 @@ class JapaneseTypingTest {
                 override fun japaneseNotice(problem: JapaneseProblem) { notices += problem }
             }
             it.startInput(EditorInfo().apply {
-                inputType = if (secure) InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-                    else InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+                val flags = (if (secure) InputType.TYPE_TEXT_VARIATION_PASSWORD else 0) or
+                    (if (multiline) InputType.TYPE_TEXT_FLAG_MULTI_LINE else 0)
+                inputType = InputType.TYPE_CLASS_TEXT or flags or
+                    (if (!secure && !multiline) InputType.TYPE_TEXT_FLAG_CAP_SENTENCES else 0)
                 initialSelStart = initial.length
                 initialSelEnd = initial.length
             })
@@ -178,14 +465,22 @@ class JapaneseTypingTest {
     }
 
     /** A stand-in for Mozc: romaji pairs become kana, space steps through a small candidate list, and a pick, Enter
-     * or submit types what is chosen. Records the calls it gets. */
-    private class FakeEngine : JapaneseEngine {
+     * or submit types what is chosen. Records the calls it gets. [undo] puts back the hiragana reading from before the
+     * commit, as the engine's contract says, with the committed text's length to delete first. */
+    private class FakeEngine(private val log: MutableList<String>? = null) : JapaneseEngine {
         val calls = ArrayList<String>()
         private val pending = StringBuilder()
         private var composed = ""
         private var choice = -1
-        private val pairs = mapOf("ka" to "か", "ki" to "き")
-        private val words = mapOf("か" to listOf("火", "日"), "き" to listOf("木", "気"))
+        private var undoPending: String? = null
+        private var undoComposed: String? = null
+        private var undoCommitted: String? = null
+        private var hasUndo = false
+        private val pairs = mapOf("ka" to "か", "ki" to "き", "ni" to "に", "ho" to "ほ", "go" to "ご")
+        private val words = mapOf("か" to listOf("火", "日"), "き" to listOf("木", "気"),
+            "にほんご" to listOf("日本語", "二本語", "日本後"))
+
+        private fun record(call: String) { calls += call; log?.add("engine:$call") }
 
         private fun candidates() = words[composed] ?: listOf(composed)
         private fun state(committed: String? = null): JapaneseEngine.Shown {
@@ -196,27 +491,34 @@ class JapaneseTypingTest {
         }
 
         override fun type(c: Char): JapaneseEngine.Shown {
-            calls += "type $c"
+            record("type $c")
             pending.append(c)
-            val kana = pairs[pending.toString()]
-            if (kana != null) { pending.clear(); composed += kana; choice = -1 }
+            // Romaji pairs, with a lone n before a consonant as ん ("nihongo" is にほんご).
+            while (true) {
+                val text = pending.toString()
+                val kana = pairs[text]
+                if (kana != null) { pending.clear(); composed += kana; choice = -1; break }
+                if (text.length == 2 && text[0] == 'n' && text[1] !in "aiueo") {
+                    composed += "ん"; pending.deleteCharAt(0); choice = -1
+                } else break
+            }
             return state()
         }
 
         override fun space(): JapaneseEngine.Shown {
-            calls += "space"
+            record("space")
             if (composed.isEmpty()) return state()
             choice = if (choice < 0) 0 else (choice + 1) % candidates().size
             return state()
         }
 
         override fun enter(): JapaneseEngine.Shown {
-            calls += "enter"
+            record("enter")
             return commit(if (choice >= 0) candidates()[choice] else composed)
         }
 
         override fun backspace(): JapaneseEngine.Shown {
-            calls += "backspace"
+            record("backspace")
             when {
                 pending.isNotEmpty() -> pending.deleteCharAt(pending.length - 1)
                 choice >= 0 -> choice = -1
@@ -226,19 +528,38 @@ class JapaneseTypingTest {
         }
 
         override fun submit(): JapaneseEngine.Shown {
-            calls += "submit"
-            return commit(if (choice >= 0) candidates()[choice] else composed)
+            record("submit")
+            return commit(if (choice >= 0) candidates()[choice] else composed + pending)
         }
 
         override fun pick(id: Int): JapaneseEngine.Shown {
-            calls += "pick $id"
+            record("pick $id")
             return commit(candidates().getOrNull(id - 1) ?: composed)
         }
 
-        override fun revert() { calls += "revert"; pending.clear(); composed = ""; choice = -1 }
-        override fun resetContext() { calls += "resetContext"; pending.clear() }
+        override fun undo(): JapaneseEngine.Shown? {
+            record("undo")
+            if (!hasUndo) return JapaneseEngine.Shown(null, "", 0, emptyList(), true)
+            val committed = undoCommitted.orEmpty()
+            pending.setLength(0); pending.append(undoPending.orEmpty())
+            composed = undoComposed.orEmpty()
+            choice = -1
+            hasUndo = false
+            val text = composed + pending
+            val list = if (text.isEmpty()) emptyList()
+                else candidates().mapIndexed { i, word -> JapaneseEngine.Candidate(i + 1, word) }
+            return JapaneseEngine.Shown(null, text, text.length, list, true,
+                committed.codePointCount(0, committed.length))
+        }
+
+        override fun revert() { record("revert"); pending.clear(); composed = ""; choice = -1 }
+        override fun resetContext() { record("resetContext"); pending.clear() }
 
         private fun commit(text: String): JapaneseEngine.Shown {
+            undoPending = pending.toString()
+            undoComposed = composed
+            undoCommitted = text
+            hasUndo = true
             pending.clear(); composed = ""; choice = -1
             return JapaneseEngine.Shown(text, "", 0, emptyList(), true)
         }
@@ -258,7 +579,7 @@ class JapaneseTypingTest {
     }
 
     /** An editor with a composing region, as Android's InputConnection keeps one. */
-    private class ComposingEditor(initial: String) : KeyboardTextTarget {
+    private class ComposingEditor(initial: String, private val log: MutableList<String>? = null) : KeyboardTextTarget {
         val text = StringBuilder(initial)
         var cursor = initial.length
         var composingStart = -1
@@ -275,14 +596,16 @@ class JapaneseTypingTest {
             text.replace(lo, hi, value)
             cursor = lo + value.length
         }
-        override fun commit(text: String): Boolean { put(text); finishComposing(); return true }
+        override fun commit(text: String): Boolean { log?.add("commit:$text"); put(text); finishComposing(); return true }
         override fun compose(text: String): Boolean {
+            log?.add("compose:$text")
             val lo = if (composingStart >= 0) composingStart else cursor
             put(text); composingStart = lo; composingEnd = lo + text.length; composed += text
             return true
         }
         override fun finishComposing() { composingStart = -1; composingEnd = -1 }
         override fun deleteBefore(length: Int): Boolean {
+            log?.add("delete:$length")
             val lo = (cursor - length).coerceAtLeast(0)
             text.delete(lo, cursor); cursor = lo; finishComposing()
             return true

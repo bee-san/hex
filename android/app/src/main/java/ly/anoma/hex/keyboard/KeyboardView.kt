@@ -109,6 +109,8 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard, val 
     }
     fun openMenu() {
         if (compact || strip.recording) return
+        // A composition still open is typed as it stands before the keys give way to the menu.
+        ime.engine.menuOpened()
         closeEmoji()
         resizeMenu()
         keys.visibility = GONE; menu.visibility = VISIBLE

@@ -11,26 +11,42 @@ internal class Mozc private constructor(
     private val session: Long,
     private val transport: (ByteArray) -> ByteArray?,
 ) : JapaneseEngine {
-    override fun type(c: Char) = send(key().int(KEY_CODE, c.code.toLong()))
-    override fun space() = special(SPACE)
-    override fun enter() = special(ENTER)
-    override fun backspace() = special(BACKSPACE)
-    override fun submit() = command(SUBMIT)
-    override fun pick(id: Int) = command(SUBMIT_CANDIDATE, id)
-    override fun revert() { command(REVERT) }
-    override fun resetContext() { command(RESET_CONTEXT) }
+    override fun type(c: Char) = eval(keyInput(key().int(KEY_CODE, c.code.toLong())))
+    override fun space() = eval(specialInput(SPACE))
+    override fun enter() = eval(specialInput(ENTER))
+    override fun backspace() = eval(specialInput(BACKSPACE))
+    override fun submit() = eval(commandInput(SUBMIT))
+    override fun pick(id: Int) = eval(commandInput(SUBMIT_CANDIDATE, id))
+    override fun revert() { eval(commandInput(REVERT)) }
+    override fun resetContext() { eval(commandInput(RESET_CONTEXT)) }
 
-    private fun key() = ProtoWriter()
-    private fun special(code: Int) = send(key().int(SPECIAL_KEY, code.toLong()))
-    private fun send(key: ProtoWriter) = eval(ProtoWriter().int(INPUT_TYPE, SEND_KEY).int(INPUT_ID, session).message(INPUT_KEY, key))
-    private fun command(type: Int, id: Int? = null): JapaneseEngine.Shown? {
-        val command = ProtoWriter().int(COMMAND_TYPE, type.toLong())
-        if (id != null) command.int(COMMAND_ID, id.toLong())
-        return eval(ProtoWriter().int(INPUT_TYPE, SEND_COMMAND).int(INPUT_ID, session).message(INPUT_COMMAND, command))
+    /** Mozc's SessionCommand.UNDO (Session::Undo) restores the context from before the commit and gives a
+     * deletion_range for the text it committed. When the commit came from a conversion, that context is the candidate
+     * being converted; the Backspace key in Conversion state is Cancel (keymap/mobile.tsv), which puts the hiragana
+     * composition back. */
+    override fun undo(): JapaneseEngine.Shown? {
+        val out = output(commandInput(UNDO)) ?: return null
+        val restored = shown(out)
+        if (restored.composing.isEmpty()) return restored
+        val converting = out.message(OUTPUT_CANDIDATE_WINDOW)?.long(CANDIDATE_CATEGORY) == CATEGORY_CONVERSION
+        if (!converting) return restored
+        val cancelled = output(specialInput(BACKSPACE)) ?: return restored
+        return shown(cancelled, restored.deleted)
     }
 
-    private fun eval(input: ProtoWriter): JapaneseEngine.Shown? {
-        val output = reply(transport, wrap(input), record = false) ?: return null
+    private fun key() = ProtoWriter()
+    private fun specialInput(code: Int) = keyInput(key().int(SPECIAL_KEY, code.toLong()))
+    private fun keyInput(key: ProtoWriter) = ProtoWriter().int(INPUT_TYPE, SEND_KEY).int(INPUT_ID, session).message(INPUT_KEY, key)
+    private fun commandInput(type: Int, id: Int? = null): ProtoWriter {
+        val command = ProtoWriter().int(COMMAND_TYPE, type.toLong())
+        if (id != null) command.int(COMMAND_ID, id.toLong())
+        return ProtoWriter().int(INPUT_TYPE, SEND_COMMAND).int(INPUT_ID, session).message(INPUT_COMMAND, command)
+    }
+
+    private fun output(input: ProtoWriter): Proto? = reply(transport, wrap(input), record = false)
+    private fun eval(input: ProtoWriter): JapaneseEngine.Shown? = output(input)?.let { shown(it) }
+
+    private fun shown(output: Proto, deleted: Int = 0): JapaneseEngine.Shown {
         val result = output.message(OUTPUT_RESULT)?.string(RESULT_VALUE)
         val preedit = output.message(OUTPUT_PREEDIT)
         val composing = preedit?.messages(PREEDIT_SEGMENT)?.joinToString("") { it.string(SEGMENT_VALUE).orEmpty() }.orEmpty()
@@ -39,7 +55,12 @@ internal class Mozc private constructor(
             val text = word.string(WORD_VALUE) ?: return@mapNotNull null
             JapaneseEngine.Candidate(word.long(WORD_ID)?.toInt() ?: return@mapNotNull null, text)
         }
-        return JapaneseEngine.Shown(result, composing, cursor, candidates, output.long(OUTPUT_CONSUMED) == 1L)
+        val range = output.message(OUTPUT_DELETION)
+        val deletion = if (deleted > 0) deleted else range?.let { r ->
+            val offset = r.long(DELETION_OFFSET)?.toInt() ?: 0
+            if (offset <= 0) r.long(DELETION_LENGTH)?.toInt() ?: 0 else 0
+        } ?: 0
+        return JapaneseEngine.Shown(result, composing, cursor, candidates, output.long(OUTPUT_CONSUMED) == 1L, deletion)
     }
 
     companion object {
@@ -53,9 +74,12 @@ internal class Mozc private constructor(
         private const val SPACE = 4; private const val ENTER = 5; private const val BACKSPACE = 12
         private const val COMMAND_TYPE = 1; private const val COMMAND_ID = 2
         private const val REVERT = 1; private const val SUBMIT = 2; private const val SUBMIT_CANDIDATE = 7
-        private const val RESET_CONTEXT = 10
+        private const val UNDO = 9; private const val RESET_CONTEXT = 10
         private const val OUTPUT_ID = 1; private const val OUTPUT_CONSUMED = 3; private const val OUTPUT_RESULT = 4
-        private const val OUTPUT_PREEDIT = 5; private const val OUTPUT_ERROR = 11; private const val OUTPUT_ALL_CANDIDATES = 14
+        private const val OUTPUT_PREEDIT = 5; private const val OUTPUT_CANDIDATE_WINDOW = 6; private const val OUTPUT_ERROR = 11
+        private const val OUTPUT_ALL_CANDIDATES = 14; private const val OUTPUT_DELETION = 16
+        private const val CANDIDATE_CATEGORY = 11; private const val CATEGORY_CONVERSION = 0L
+        private const val DELETION_OFFSET = 1; private const val DELETION_LENGTH = 2
         private const val SESSION_FAILURE = 1L
         private const val RESULT_VALUE = 2
         private const val PREEDIT_CURSOR = 1; private const val PREEDIT_SEGMENT = 2; private const val SEGMENT_VALUE = 4
