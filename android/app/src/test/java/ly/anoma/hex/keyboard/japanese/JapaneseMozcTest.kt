@@ -87,6 +87,28 @@ class JapaneseMozcTest {
         assertEquals(10L, input(sent.last())!!.message(4)!!.long(1)) // SessionCommand.RESET_CONTEXT
     }
 
+    @Test fun theF6ToF10ConversionsSendMozcsSpecialKeys() {
+        val sent = ArrayList<ByteArray>()
+        val mozc = Mozc.open { command ->
+            sent += command
+            val type = input(command)?.long(1)
+            if (type == 1L || type == 17L) ProtoWriter().message(2, ProtoWriter().int(1, 7)).toBytes() else typedReply()
+        }!!
+        sent.clear()
+        // Mozc's mobile keymap (src/data/keymap/mobile.tsv) maps F6..F10 (SpecialKey 24..28, commands.proto) to
+        // ConvertToHiragana, ConvertToFullKatakana, ConvertToHalfWidth, ConvertToFullAlphanumeric and
+        // ConvertToHalfAlphanumeric in the Composition and Conversion states.
+        assertEquals(listOf(24, 25, 26, 27, 28), JapaneseConvert.entries.map { it.specialKey })
+        for (action in JapaneseConvert.entries) {
+            mozc.convert(action)
+            val key = input(sent.last())!!.message(3)!!
+            assertEquals(3L, input(sent.last())!!.long(1)) // Input.type = SEND_KEY
+            assertEquals(action.specialKey.toLong(), key.long(3)) // KeyEvent.special_key
+        }
+        assertEquals(listOf("Hiragana", "Katakana", "HalfWidthKatakana", "FullWidthLatin", "HalfWidthLatin"),
+            JapaneseConvert.entries.map { it.name })
+    }
+
     @Test fun undoReadsTheDeletionRangeAndCancelsAConversionBackToHiragana() {
         val sent = ArrayList<ByteArray>()
         val mozc = Mozc.open { command ->

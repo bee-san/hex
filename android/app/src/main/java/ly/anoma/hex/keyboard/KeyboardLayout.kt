@@ -68,9 +68,15 @@ internal data class KeyboardPage(
         !symbols -> KeyboardLetters.rows(letterLayout)
         swiftKey && more -> KeyboardLetters.swiftKeySymbols(currency)
         swiftKey -> KeyboardLetters.swiftKeyNumbers(currency)
+        japanese && more -> KeyboardLetters.japaneseSymbols()
+        japanese -> KeyboardLetters.japaneseNumbers(currency)
         more -> KeyboardLetters.symbols(currency)
         else -> KeyboardLetters.numbers(currency, digitSet, arabic)
     }
+
+    /** Whether the layout is Japanese's: its comma and period keys type 、 and 。 on the letters, and its ?123 and =<
+     * pages are Japanese ([KeyboardLetters.japaneseNumbers], [KeyboardLetters.japaneseSymbols]). */
+    val japanese: Boolean get() = letterLayout == "ja"
 
     /** Whether the layout is Arabic's (Labs › Keyboard › Arabic layout): its Eastern Arabic digits, ، ؛ ؟ and
      * its comma key's own mark. */
@@ -85,17 +91,21 @@ internal data class KeyboardPage(
 
     /** What the bottom row's comma key types: the field's own mark on the letters (Gboard's @ in an email
      * field and / in a URL), a comma on ?123, and =<'s <, which that page's seven-key row leaves out.
-     * العربية types its own ، where English types a comma. */
+     * العربية types its own ، where English types a comma, and 日本語 types 、 on its letters page. */
     val commaText: String get() = when {
-        !symbols -> if (arabic && kind == FieldKind.Text) "،" else kind.mark
+        !symbols -> if (japanese) "、" else if (arabic && kind == FieldKind.Text) "،" else kind.mark
         swiftKey -> ","
         more -> "<"
         arabic -> "،"
         else -> ","
     }
 
-    /** What the bottom row's period key types: . on the letters and ?123, and =<'s >. */
-    val periodText: String get() = if (symbols && more && !swiftKey) ">" else "."
+    /** What the bottom row's period key types: . on the letters and ?123, =<'s >, and 。 on 日本語's letters. */
+    val periodText: String get() = when {
+        !symbols && japanese -> "。"
+        symbols && more && !swiftKey -> ">"
+        else -> "."
+    }
 
     /** The ten digits above the letter rows while the number row shows; ?123 and the pads keep their own. */
     val digits: String? get() = if (numberRow && !symbols && pad == null) digitSet else null

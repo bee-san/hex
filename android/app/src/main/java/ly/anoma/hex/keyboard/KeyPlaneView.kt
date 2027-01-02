@@ -28,6 +28,7 @@ import android.widget.TextView
 import androidx.core.view.children
 import androidx.emoji2.emojipicker.EmojiPickerView
 import ly.anoma.hex.R
+import ly.anoma.hex.keyboard.japanese.JapaneseConvert
 import ly.anoma.hex.speech.DictationLanguage
 import ly.anoma.hex.speech.LetterCase
 import ly.anoma.hex.typing.KeyGrid
@@ -226,9 +227,35 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
         modeKey = caps.cap(context.getString(R.string.keyboard_numbers_label), context.getString(R.string.keyboard_numbers),
             modifier, 17f, ime.engine::mode)
         modeKey.textEntry = false
+        // 日本語 while a composition is open: holding ?123 offers Mozc's F6 to F10 conversions of it (あ ア ｱ Ａ A)
+        // in the key's held popup, slid over like a held letter's; the page switches on lifting instead, so the
+        // composition is still there for the hold.
+        val convertHold = Runnable {
+            if (!modeKey.isPressed || !ime.engine.japaneseConverting) return@Runnable
+            feedback.hold(modeKey.face, listOf(JapaneseConvert.entries.map { it.label }), 0, ordered = true)
+            if (ime.feedback.holdClick && ime.feedback.haptics) tap(context, true, Tap.Press, ime.feedback.vibrationPercent)
+        }
         // ?123 switches pages as it goes down, as Gboard's; a slide onto a key types it and comes back.
         modeKey.setOnTouchListener { v, e ->
-            when (e.actionMasked) {
+            val converting = current?.let { it.japanese && !it.symbols } == true && ime.engine.japaneseConverting
+            if (converting) {
+                when (e.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        roll.down(v); v.isPressed = true; endSlide()
+                        removeCallbacks(convertHold); postDelayed(convertHold, ime.feedback.holdKeysMillis)
+                    }
+                    MotionEvent.ACTION_MOVE -> if (feedback.choosing && v.isPressed) {
+                        val (hx, hy) = inHost(v, e.x, e.y); feedback.move(hx, hy)
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        removeCallbacks(convertHold); roll.up(v); v.isPressed = false
+                        if (feedback.choosing) {
+                            val choice = feedback.selected(); feedback.clear()
+                            JapaneseConvert.entries.firstOrNull { it.label == choice }?.let { ime.engine.japaneseConvert(it) }
+                        } else if (e.actionMasked == MotionEvent.ACTION_UP) ime.engine.mode()
+                    }
+                }
+            } else when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> { roll.down(v); v.isPressed = true; endSlide(); ime.engine.mode() }
                 MotionEvent.ACTION_MOVE -> slideOver(v, e)
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
@@ -361,6 +388,7 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
         // the finger is past the key's edge, on the ! or ? beside it, so a tap that slips on the key still types a period.
         typesOnLift(period, preview = { null }, holds = { periodHolds(current) },
             default = { when { current?.symbols != false -> 0; current?.swiftKey == true -> LetterFeedback.SWIFTKEY_PERIOD_DEFAULT
+                current?.japanese == true -> LetterFeedback.JAPANESE_PERIOD_DEFAULT
                 else -> LetterFeedback.PERIOD_DEFAULT } },
             ordered = { swiftKeyLetters(current) },
             flicks = { x -> when {
@@ -454,11 +482,12 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
 
     private fun swiftKeyLetters(page: KeyboardPage?) = page != null && page.swiftKey && !page.symbols
 
-    /** What the period holds on [page]: Gboard's three rows on the letters (SwiftKey layout's one row there), and
-     * the ellipsis on the symbol pages (=<'s > holds its own). */
+    /** What the period holds on [page]: Gboard's three rows on the letters (SwiftKey layout's one row there, and
+     * 日本語's Japanese marks), and the ellipsis on the symbol pages (=<'s > holds its own). */
     private fun periodHolds(page: KeyboardPage?): List<List<String>> = when {
         page == null || page.symbols -> listOf(LetterFeedback.symbolHolds(periodText(page)[0]))
         page.swiftKey -> LetterFeedback.swiftKeyPeriodHolds
+        page.japanese -> LetterFeedback.japanesePeriodHolds
         else -> LetterFeedback.periodHolds
     }
 

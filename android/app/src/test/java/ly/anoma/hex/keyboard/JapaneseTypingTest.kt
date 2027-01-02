@@ -4,6 +4,7 @@ import android.content.SharedPreferences
 import android.text.InputType
 import android.view.inputmethod.EditorInfo
 import ly.anoma.hex.keyboard.japanese.JapaneseComposer
+import ly.anoma.hex.keyboard.japanese.JapaneseConvert
 import ly.anoma.hex.keyboard.japanese.JapaneseEngine
 import ly.anoma.hex.keyboard.japanese.JapaneseInput
 import ly.anoma.hex.keyboard.japanese.JapaneseProblem
@@ -417,6 +418,74 @@ class JapaneseTypingTest {
         assertTrue(h.engineUnderTest.calls.contains("resetContext"))
     }
 
+    @Test fun digitsJoinTheCompositionAndConvertToFullWidthOrKanjiNumbers() {
+        val h = Harness()
+        h.typeSymbol("123")
+        assertEquals("123", h.editor.text.toString())
+        assertEquals(listOf("type 1", "type 2", "type 3"), h.engineUnderTest.calls)
+        // The strip shows the likeliest word in the middle slot, the next to its left (as English's does).
+        assertEquals(listOf("百二十三", "１２３"), h.shownWords())
+        h.engine.space()
+        assertEquals("１２３", h.editor.text.toString())
+        h.engine.space()
+        assertEquals("百二十三", h.editor.text.toString())
+    }
+
+    @Test fun aDigitInsideACompositionIsSentToMozcAndJoinsKana() {
+        val h = Harness()
+        h.typeSymbol("3")
+        h.type("ji")
+        assertEquals("3じ", h.editor.text.toString())
+        assertTrue(h.engineUnderTest.calls.contains("type 3"))
+        assertEquals("3じ", h.editor.composed.last())
+    }
+
+    @Test fun digitsWhereTheComposerIsntUsedTypeHalfWidthAsTheyAre() {
+        // A password field never reaches Mozc; the number row and corner digits type half-width 4 5 6.
+        val secure = Harness(secure = true)
+        secure.typeSymbol("456")
+        assertEquals("456", secure.editor.text.toString())
+        assertTrue(secure.engineUnderTest.calls.isEmpty())
+        assertEquals(-1, secure.editor.composingStart)
+        // With Mozc unable to start, the same keys type as tapped and the strip says so once.
+        val composer = FakeComposer(engine = null)
+        val h = Harness(composer = composer)
+        h.typeSymbol("12")
+        assertEquals("12", h.editor.text.toString())
+        assertEquals(1, h.notices.size)
+        assertTrue(composer.engine == null)
+    }
+
+    @Test fun japaneseCommaAndPeriodCommitTheCompositionAndFollow() {
+        val h = Harness()
+        h.type("ka")
+        assertEquals("か", h.editor.text.toString())
+        h.typeSymbol("、")
+        assertEquals("か、", h.editor.text.toString())
+        assertEquals(-1, h.editor.composingStart)
+        assertEquals("submit", h.engineUnderTest.calls.last())
+        // With nothing composing, either mark goes straight in and Mozc isn't called.
+        val before = h.engineUnderTest.calls.size
+        h.typeSymbol("。")
+        assertEquals("か、。", h.editor.text.toString())
+        assertEquals(before, h.engineUnderTest.calls.size)
+        assertEquals(-1, h.editor.composingStart)
+    }
+
+    @Test fun theConversionActionSendsTheDocumentedSpecialKey() {
+        // The five conversions are Mozc's F6 to F10 special keys (24 to 28), mapped by its mobile keymap.
+        assertEquals(listOf(24, 25, 26, 27, 28), JapaneseConvert.entries.map { it.specialKey })
+        val h = Harness()
+        h.type("ka")
+        assertTrue(h.convert(JapaneseConvert.Katakana))
+        assertEquals("convert Katakana 25", h.engineUnderTest.calls.last())
+        assertEquals("カ", h.editor.text.toString())
+        // Nothing composing: no conversion and no engine call.
+        val calls = h.engineUnderTest.calls.size
+        assertFalse(h.convert(JapaneseConvert.Hiragana))
+        assertEquals(calls, h.engineUnderTest.calls.size)
+    }
+
     private class Harness(
         initial: String = "",
         var layout: Spoken = Spoken.Japanese,
@@ -461,6 +530,11 @@ class JapaneseTypingTest {
 
         fun type(letters: String) { for (c in letters) engine.letter(c.toString(), 0.0, 0.0, grid) }
 
+        /** A digit or mark typed from a key that isn't a letter's ([KeyboardEngine.type]), one key at a time. */
+        fun typeSymbol(text: String) { for (c in text) engine.type(c.toString()) }
+
+        fun convert(action: JapaneseConvert) = engine.japaneseConvert(action)
+
         fun shownWords(): List<String> = slots.filterNotNull().map { it.text }
     }
 
@@ -476,9 +550,9 @@ class JapaneseTypingTest {
         private var undoComposed: String? = null
         private var undoCommitted: String? = null
         private var hasUndo = false
-        private val pairs = mapOf("ka" to "か", "ki" to "き", "ni" to "に", "ho" to "ほ", "go" to "ご")
+        private val pairs = mapOf("ka" to "か", "ki" to "き", "ji" to "じ", "ni" to "に", "ho" to "ほ", "go" to "ご")
         private val words = mapOf("か" to listOf("火", "日"), "き" to listOf("木", "気"),
-            "にほんご" to listOf("日本語", "二本語", "日本後"))
+            "にほんご" to listOf("日本語", "二本語", "日本後"), "123" to listOf("１２３", "百二十三"))
 
         private fun record(call: String) { calls += call; log?.add("engine:$call") }
 
@@ -493,6 +567,12 @@ class JapaneseTypingTest {
         override fun type(c: Char): JapaneseEngine.Shown {
             record("type $c")
             pending.append(c)
+            // Mozc keeps a digit in the composition as typed; kana after it join the same composition.
+            if (c in '0'..'9') {
+                while (pending.isNotEmpty() && pending[0] in '0'..'9') { composed += pending[0]; pending.deleteCharAt(0) }
+                choice = -1
+                return state()
+            }
             // Romaji pairs, with a lone n before a consonant as ん ("nihongo" is にほんご).
             while (true) {
                 val text = pending.toString()
@@ -535,6 +615,14 @@ class JapaneseTypingTest {
         override fun pick(id: Int): JapaneseEngine.Shown {
             record("pick $id")
             return commit(candidates().getOrNull(id - 1) ?: composed)
+        }
+
+        /** Mozc's F6 to F10 keys: the special key the keyboard sent ([action]'s specialKey) converts the composition,
+         * which here commits it (katakana for か). */
+        override fun convert(action: JapaneseConvert): JapaneseEngine.Shown {
+            record("convert ${action.name} ${action.specialKey}")
+            val text = composed + pending
+            return commit(if (action == JapaneseConvert.Katakana) text.replace('か', 'カ') else text)
         }
 
         override fun undo(): JapaneseEngine.Shown? {

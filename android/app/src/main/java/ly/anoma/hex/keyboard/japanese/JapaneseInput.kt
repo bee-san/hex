@@ -7,7 +7,8 @@ import ly.anoma.hex.keyboard.KeyboardTextTarget
 /** Japanese typing on the 日本語 layout: romaji typed on the letter keys becomes hiragana, shown underlined while it is
  * being written, with Mozc's words for it in the strip. Space converts (again to step through the choices), a word in the
  * strip types that word, Enter types the text as it stands, and Delete takes back what was typed into it. Delete right
- * after a conversion commits puts the hiragana composition back. Marks and digits that Mozc doesn't take type the
+ * after a conversion commits puts the hiragana composition back. Digits and the marks Mozc takes join the composition
+ * (123 offers １２３ and 百二十三); [convert] runs Mozc's F6 to F10 conversions; marks Mozc doesn't take type the
  * composition first. */
 internal class JapaneseInput(
     private val composer: JapaneseComposer,
@@ -56,13 +57,26 @@ internal class JapaneseInput(
     fun warm() { if (!tried && !warmed) { warmed = true; composer.warm() } }
     private var warmed = false
 
-    /** Sends a typed key to Mozc; false when it isn't one Mozc takes (the composition was typed first). */
+    /** Sends a typed key to Mozc; false when it isn't one Mozc takes (the composition was typed first). Romaji
+     * letters and ASCII digits start or continue the composition (Mozc's number candidates turn 123 into １２３ or
+     * 百二十三, and 3じ composes); the marks Mozc's QWERTY_MOBILE_TO_HIRAGANA table takes (google/mozc
+     * src/data/preedit/qwerty_mobile-hiragana.tsv: ASCII , - .) and the raw marks ! ? ~ go to Mozc as typed. Any
+     * other character is not Mozc's: the composition is typed as it stands and the character follows. Where the
+     * composer isn't used (a password field, or Mozc can't start) every key, digits included, types as tapped. */
     fun type(text: String, target: KeyboardTextTarget): Boolean {
         undo.clear()
         val c = text.singleOrNull()
-        if (c == null || !(c in 'a'..'z' || c in 'A'..'Z' || c in "-,.!?~")) { finish(target); return false }
+        if (c == null || !accepts(c)) { finish(target); return false }
         val m = session() ?: return false
         return show(m.type(c.lowercaseChar()), target)
+    }
+    private fun accepts(c: Char) = c in 'a'..'z' || c in 'A'..'Z' || c in '0'..'9' || c in "-,.!?~"
+
+    /** A conversion of the composition by Mozc's F6 to F10 keys; false when nothing is being written. */
+    fun convert(action: JapaneseConvert, target: KeyboardTextTarget): Boolean {
+        if (!composing) { undo.clear(); return false }
+        undo.clear()
+        return committed(engine?.convert(action), target)
     }
 
     fun space(target: KeyboardTextTarget): Boolean {

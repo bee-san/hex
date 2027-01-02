@@ -32,6 +32,29 @@ class KeyboardPageTest {
         assertNull(page(numberRow = false).digits)
     }
 
+    @Test fun japaneseDrawsQwertyWithItsOwnCommaAndPeriodAndKeepsTheSharedSymbolPages() {
+        val japanese = page(numberRow = false, language = Spoken.Japanese)
+        assertEquals(listOf("qwertyuiop", "asdfghjkl", "zxcvbnm"), japanese.lines)
+        assertEquals("、", japanese.commaText)
+        assertEquals("。", japanese.periodText)
+        // Its corner digits stay 1 to 0 on row 1, as English's.
+        assertEquals("1", japanese.hint(0, 0)?.toString())
+        assertEquals("0", japanese.hint(0, 9)?.toString())
+        // The symbol pages keep the shared bottom marks; the Japanese pages draw the rest of the marks.
+        val numbers = page(numberRow = false, symbols = true, language = Spoken.Japanese)
+        assertEquals(",", numbers.commaText)
+        assertEquals(".", numbers.periodText)
+        val more = page(numberRow = false, symbols = true, more = true, language = Spoken.Japanese)
+        assertEquals("<", more.commaText)
+        assertEquals(">", more.periodText)
+        // Every other layout keeps its own comma and period.
+        assertEquals(",", page(numberRow = false).commaText)
+        assertEquals(".", page(numberRow = false).periodText)
+        assertEquals("،", page(numberRow = false, language = Spoken.Arabic).commaText)
+        assertEquals("The 日本語 comma and period don't change the shared Gboard pages", KeyboardLetters.numbers(),
+            page(numberRow = false, symbols = true).lines)
+    }
+
     @Test fun theNumberRowNeverChangesTheLettersOrTheSymbolPages() {
         assertEquals(KeyboardLetters.rows("en"), page(numberRow = true).lines)
         assertNull(page(numberRow = true, symbols = true).digits)

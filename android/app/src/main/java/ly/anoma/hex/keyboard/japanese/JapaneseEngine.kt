@@ -19,6 +19,8 @@ internal interface JapaneseEngine {
     fun submit(): Shown?
     /** Types candidate [id] (from [Shown.candidates]). */
     fun pick(id: Int): Shown?
+    /** Converts the composition or candidate the way Mozc's F6 to F10 keys do ([JapaneseConvert]). */
+    fun convert(action: JapaneseConvert): Shown?
     /** Undoes a commit: puts back the composition as it was before the conversion ended it (the hiragana reading)
      * and says in [Shown.deleted] how much committed text to delete first. */
     fun undo(): Shown?
@@ -26,6 +28,18 @@ internal interface JapaneseEngine {
     fun revert()
     /** Forgets the text before the cursor, after the cursor moved or the field changed. */
     fun resetContext()
+}
+
+/** The conversion the 日本語 key's hold asks for, as the special key Mozc's mobile keymap maps (google/mozc
+ * src/protocol/commands.proto KeyEvent.SpecialKey F6..F10, 24..28; src/data/keymap/mobile.tsv Composition and
+ * Conversion rows: F6 ConvertToHiragana, F7 ConvertToFullKatakana, F8 ConvertToHalfWidth, F9
+ * ConvertToFullAlphanumeric, F10 ConvertToHalfAlphanumeric). [label] is the one-character key the hold shows. */
+internal enum class JapaneseConvert(val specialKey: Int, val label: String) {
+    Hiragana(24, "あ"),
+    Katakana(25, "ア"),
+    HalfWidthKatakana(26, "ｱ"),
+    FullWidthLatin(27, "Ａ"),
+    HalfWidthLatin(28, "A"),
 }
 
 /** Why Japanese typing can't run properly; null when Mozc runs with its dictionary. */

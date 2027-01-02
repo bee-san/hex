@@ -16,6 +16,9 @@ internal object KeyboardLetters {
         "fr" to listOf("azertyuiop", "qsdfghjklm", "wxcvbn'"),
         "it" to listOf("qwertyuiop", "asdfghjkl", "zxcvbnm"),
         "pt" to listOf("qwertyuiop", "asdfghjkl", "zxcvbnm"),
+        // 日本語's romaji keys: English's QWERTY rows (Mozc's QWERTY_MOBILE_TO_HIRAGANA table takes letters, and
+        // ASCII , - .), with 、 and 。 on the bottom row's comma and period keys (KeyboardLayout).
+        "ja" to listOf("qwertyuiop", "asdfghjkl", "zxcvbnm"),
         // ЙЦУКЕН, as iPhone Hex and Gboard draw it: 11, 11 and 9 letters, so shift and delete are one
         // letter wide. ё is held on е and ъ on ь.
         "ru" to listOf("йцукенгшщзх", "фывапролджэ", "ячсмитьбю"),
@@ -64,6 +67,20 @@ internal object KeyboardLetters {
     /** Row 1's digits, 1 to 0 on its first ten keys, as Gboard draws and holds them. [digits] is the layout's
      * own set ([digits]), so Arabic's keys hold ٧ where English's hold 7. */
     fun digit(row: Int, index: Int, digits: String = DIGITS): Char? = if (row == 0 && index < digits.length) digits[index] else null
+
+    /** 日本語's ?123 page: its full-width digits (each held for the half-width digit it stands for), Japanese
+     * punctuation where Gboard's marks go, and the page's currency key ($ unless Labs › Keyboard › Local currency
+     * gives another) with six ASCII marks. Gboard 日本語 wasn't measured here (this card had no emulator); the rows
+     * follow its Japanese pages' marks (？！「」〜ー・…（）) with Hex's coverage of every printable ASCII character. */
+    fun japaneseNumbers(currency: Char? = null) =
+        listOf(FULL_WIDTH_DIGITS, "？！「」〜ー・…（）", "${currency ?: '$'}*\"';:?")
+
+    /** 日本語's =< page: every printable ASCII mark the letters and the ?123 page leave out, then Japanese
+     * brackets and ¥. The bottom row keeps < and > as it does on every layout. */
+    fun japaneseSymbols() = listOf("#%&()+-=/@", "[\\]^_`{|}~!", "『』【】《》¥")
+
+    /** 日本語's full-width digits, 1 to 0, as its ?123 page draws them; each holds the half-width digit. */
+    const val FULL_WIDTH_DIGITS = "１２３４５６７８９０"
 
     /** Gboard's ?123 page (Pixel 8 emulator, API 36), top to bottom: its ten digits, ten marks, and the
      * seven keys between the page switch and delete. [currency] is Labs › Keyboard › Local currency's

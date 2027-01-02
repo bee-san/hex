@@ -64,6 +64,24 @@ class SymbolPagesTest {
         assertEquals(">", page(more = true).periodText)
     }
 
+    @Test fun japanesePagesDrawFullWidthDigitsAndJapaneseMarks() {
+        val ja = Spoken.Japanese
+        val numbers = page(ja, more = false)
+        // Gboard's Japanese ?123 page: full-width digits, then Japanese punctuation, then the currency key and marks.
+        assertEquals(listOf("１２３４５６７８９０", "？！「」〜ー・…（）", "\$*\"';:?"), numbers.lines)
+        assertEquals(listOf("１", "1"), LetterFeedback.symbolHolds('１'))
+        assertEquals(listOf("０", "0"), LetterFeedback.symbolHolds('０'))
+        val more = page(ja, more = true)
+        assertEquals(listOf("#%&()+-=/@", "[\\]^_`{|}~!", "『』【】《》¥"), more.lines)
+        // A local currency takes the ?123 page's currency key, and holding it still types the $ it replaced.
+        val yen = page(ja, more = false, currency = '¥')
+        assertEquals("¥*\"';:?", yen.lines[2])
+        assertEquals("\$", LetterFeedback.symbolHolds('¥', '¥').first())
+        // Holding 。 on the letters offers the Japanese marks, with 、 under the finger.
+        assertEquals(listOf("！", "？", "「", "」", "、", "…"), LetterFeedback.japanesePeriodHolds[0])
+        assertEquals("、", LetterFeedback.japanesePeriodHolds.flatten()[LetterFeedback.JAPANESE_PERIOD_DEFAULT])
+    }
+
     @Test fun everyPrintableAsciiCharacterTypesOnEveryLayout() {
         for (language in Spoken.entries) for (currency in currencies) {
             // ЙЦУКЕН, Ελληνικά, العربية and 두벌식 draw no Latin letters, as Gboard's and iPhone's Russian, Greek, Arabic
