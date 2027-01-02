@@ -470,9 +470,6 @@ pub fn listen(
                         partials,
                         reply,
                     }) => {
-                        // A programmatic capture doesn't stream here, so it
-                        // has no live text: a client's partials end at once.
-                        drop(partials);
                         if programmatic.is_some() || input.is_recording() || hotkeys.any_recording()
                         {
                             let _ = reply.send(Err("dictation-busy".into()));
@@ -487,7 +484,10 @@ pub fn listen(
                             crate::transcription::remote::CaptureOrigin::Programmatic,
                         );
                         let boundary = capture_boundary(&input, release.press);
-                        match input.start_programmatic(boundary) {
+                        // A remote-pinned capture is whole-clip: it never
+                        // streams locally, so its client's partials end at once.
+                        let partials = partials.filter(|_| remote.is_none());
+                        match input.start_programmatic(boundary, partials) {
                             Ok(()) => {
                                 hotkeys.disarm_pending_gestures();
                                 crate::translate::interrupt();
@@ -1213,30 +1213,6 @@ pub fn listen(
                         indicator,
                     )?;
                 }
-                DictationAudioEvent::CaptureDiscontinuity {
-                    was_recording,
-                    gap_ms,
-                    kept,
-                    ..
-                } => {
-                    if was_recording {
-                        programmatic_microphone_lost(
-                            programmatic.take(),
-                            kept,
-                            "mic-gap",
-                            &mut programmatic_lost,
-                            &mut programmatic_completions,
-                        );
-                        hotkeys.suspend_all();
-                        fail_capture(
-                            format!("Microphone audio was interrupted for {gap_ms} ms."),
-                            &dictation_worker,
-                            &input.device_name(),
-                            &mut events,
-                            indicator,
-                        )?;
-                    }
-                }
                 DictationAudioEvent::Reopened => {
                     let stand_in = crate::audio::take_backup_stand_in();
                     if !input.is_recording() {
@@ -1278,12 +1254,29 @@ pub fn listen(
                         release.capture,
                     )?;
                 }
-                DictationAudioEvent::Interrupted {
-                    was_recording,
-                    kept,
-                    keep_hotkey,
-                    ..
-                } => {
+                // The stream failed, or skipped longer than can be padded
+                // with silence (#4531) and carried on.
+                event @ (DictationAudioEvent::Interrupted { .. }
+                | DictationAudioEvent::CaptureDiscontinuity { .. }) => {
+                    let (was_recording, kept, keep_hotkey, gap_ms) = match event {
+                        DictationAudioEvent::Interrupted {
+                            was_recording,
+                            kept,
+                            keep_hotkey,
+                            ..
+                        } => (was_recording, kept, keep_hotkey, None),
+                        DictationAudioEvent::CaptureDiscontinuity {
+                            was_recording,
+                            kept,
+                            keep_hotkey,
+                            gap_ms,
+                            ..
+                        } => (was_recording, kept, keep_hotkey, Some(gap_ms)),
+                        _ => unreachable!(),
+                    };
+                    if gap_ms.is_some() && !was_recording {
+                        continue;
+                    }
                     if was_recording && keep_hotkey && kept.is_none() {
                         // The shortcut's finish already took the kept clip
                         // and submitted it; that capture is over.
@@ -1305,7 +1298,11 @@ pub fn listen(
                                 programmatic_microphone_lost(
                                     programmatic.take(),
                                     kept,
-                                    "mic-interrupted",
+                                    if gap_ms.is_some() {
+                                        "mic-gap"
+                                    } else {
+                                        "mic-interrupted"
+                                    },
                                     &mut programmatic_lost,
                                     &mut programmatic_completions,
                                 );
@@ -1316,6 +1313,12 @@ pub fn listen(
                             salvaged,
                             print,
                             raw,
+                            gap_ms.map_or_else(
+                                || "Microphone capture was interrupted; reconnecting.".into(),
+                                |gap_ms| {
+                                    format!("Microphone audio was interrupted for {gap_ms} ms.")
+                                },
+                            ),
                             &dictation_worker,
                             &input.device_name(),
                             &mut events,

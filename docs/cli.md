@@ -310,10 +310,10 @@ reaches transcription; `false` for models that transcribe every language they
 know whatever is selected), `realtime` (seconds of speech per second of
 transcription, `~33x` → `33`; `null` where Hex has no figure, as for imports),
 and `architecture` (`parakeet`, `whisper`, `qwen3_asr`, `cohere_asr`,
-`cohere_v2`, `gigaam`, `sensevoice`, or `granite_speech5_ctc`). A found file
-Hex hasn't checked reports `null` for the first three and the architecture its
-header declares. All four are optional, so a reply from an older Hex reads
-without them.
+`cohere_v2`, `gigaam`, `sensevoice`, `granite_speech5_ctc`, or `voxtral`). A
+found file Hex hasn't checked reports `null` for the first three and the
+architecture its header declares. All four are optional, so a reply from an
+older Hex reads without them.
 
 `model use` switches only to a downloaded model and checks it on disk; it never
 downloads or repairs one (`model install` does). It changes only the local
@@ -1118,7 +1118,17 @@ support this lab.
   default), and `screenshots.destination` (`none` (default), `markup`, or
   `pin`); at least one action must stay usable.
   `screenshots.confirm_delete` (off by default) asks before moving a
-  quick-access card's file to Trash. `screenshots.stack_corner`
+  quick-access card's file to Trash. With Labs › Remember redaction style
+  (`labs.remember_redaction`, macOS, off by default), the editor keeps the
+  last redaction choice in `screenshots.redaction_style` (`pixelate`,
+  `secure`, `smooth`, or `black` (default)) and
+  `screenshots.redaction_strength` (1 to 100; 40 by default).
+  Labs › Numbered step markers (`labs.step_markers`, macOS, off by default)
+  adds the editor's Step marker tool.
+  Labs › Copy QR codes (`labs.copy_qr_codes`, macOS, off by default) makes
+  Copy text copy what the QR codes in its selection contain, one per line,
+  instead of the text. Without a QR code it copies the text as before.
+  `screenshots.stack_corner`
   places quick-access cards at `bottom_left` (default), `bottom_right`,
   `top_left`, or `top_right`. Its opt-in private history is
   `screenshots.history_enabled` (off by default) with

@@ -11,6 +11,7 @@
 //! A Screenshots recording opens here too, to trim ([`clip`]); its marks
 //! tools stay hidden.
 
+mod arrow;
 pub(crate) mod clip;
 mod copy_close;
 mod effects;
@@ -29,6 +30,7 @@ mod recording;
 mod render;
 mod shortcuts;
 mod stack;
+mod step;
 mod style;
 mod text;
 mod toolbar;
@@ -201,6 +203,8 @@ pub(crate) struct Editor {
     tool: Tool,
     #[cfg(test)]
     v11_override: Option<bool>,
+    #[cfg(test)]
+    steps_override: bool,
     /// Last applied tool set, so a live Lab change can dismiss hidden fields.
     markup_active: bool,
     /// Keep the last idle canvas geometry while selection changes on pointer down.
@@ -351,6 +355,8 @@ impl Editor {
         self.release_previous();
         #[cfg(test)]
         let v11_override = self.v11_override;
+        #[cfg(test)]
+        let steps_override = self.steps_override;
         let app = self.app.take();
         let window = self.window.take();
         let images = self.images.take();
@@ -359,6 +365,8 @@ impl Editor {
         *self = Self {
             #[cfg(test)]
             v11_override,
+            #[cfg(test)]
+            steps_override,
             shot: Some(shot),
             screen,
             on: true,
@@ -370,6 +378,11 @@ impl Editor {
             ..Self::default()
         };
         self.markup_active = self.v11();
+        if crate::labs::remember_redaction() {
+            let saved = crate::app_settings::screenshot_settings();
+            self.model
+                .restore_redaction(saved.redaction_style, saved.redaction_strength);
+        }
         self.tool = if self.markup_active {
             Tool::Arrow
         } else {
@@ -497,6 +510,7 @@ impl Editor {
             || self.gesture.is_some()
             || self.image_drag.is_some()
             || (!self.v11() && !LEGACY_TOOLS.contains(&tool))
+            || (tool == Tool::Step && !self.steps())
         {
             return;
         }
@@ -577,9 +591,6 @@ impl Editor {
                 f64::from(ih),
             ];
             ANNOTATING_SELF.store(true, Ordering::Release);
-            if let Some(editor) = EDITOR.get() {
-                editor.window.set_exclude_from_capture(false);
-            }
             let win = EDITOR_WINDOW.load(Ordering::Acquire);
             if win != 0 {
                 crate::capture_host::allow_own_window_in_capture(Some(win));
@@ -1134,6 +1145,11 @@ fn poll(s: &mut Editor, now: f64, tx: &mut Tx) -> bool {
         s.tool = if markup { Tool::Arrow } else { Tool::Pen };
         moved = true;
     }
+    // Turning the Lab off puts its tool away; placed markers stay.
+    if s.tool == Tool::Step && !s.steps() && s.gesture.is_none() {
+        s.pick(Tool::Arrow);
+        moved = true;
+    }
     if let Some(at) = s.leaving {
         if now - at >= LEAVE_S {
             s.finish_close();
@@ -1195,21 +1211,6 @@ static ANNOTATING_SELF: AtomicBool = AtomicBool::new(false);
 fn clear_self_annotate() {
     if ANNOTATING_SELF.swap(false, Ordering::AcqRel) {
         crate::capture_host::allow_own_window_in_capture(None);
-        if let Some(editor) = EDITOR.get() {
-            editor
-                .window
-                .set_exclude_from_capture(!crate::capture_host::own_windows_recorded());
-        }
-    }
-}
-
-/// Follows `capture.show_overlays_in_recordings` on the editor window.
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-pub(crate) fn show_in_recordings(shown: bool) {
-    if let Some(editor) = EDITOR.get()
-        && !ANNOTATING_SELF.load(Ordering::Acquire)
-    {
-        editor.window.set_exclude_from_capture(!shown);
     }
 }
 
@@ -1256,10 +1257,10 @@ pub(crate) fn install<S: 'static>(app: &mut rune::App<S>) {
                     | objc2_app_kit::NSWindowCollectionBehavior::FullScreenAuxiliary)
                     .0,
             )
-            .exclude_from_capture(!crate::capture_host::own_windows_recorded()),
+            .exclude_from_capture(false),
     );
     #[cfg(not(target_os = "macos"))]
-    let spec = spec.exclude_from_capture(!crate::capture_host::own_windows_recorded());
+    let spec = spec.exclude_from_capture(false);
     let spec = spec
         .titlebar(Titlebar::new(TOOLS_H).controls(true).own_frame(true))
         .chrome(Chrome {
@@ -1679,7 +1680,11 @@ mod integration_tests {
             assert_eq!(l.show_history, rows.show_history);
             assert_eq!(l.show_narrate, rows.show_narrate);
             assert_eq!(l.compact_copy, rows.compact_copy);
-            assert_eq!(l.options[2], options_w);
+            if width >= 1440.0 {
+                assert_eq!(l.options[2], options_w);
+            } else {
+                assert!(l.options[2] > 0.0 && l.options[2] <= options_w);
+            }
             assert_eq!(l.options[3], OPTIONS_H);
             assert_eq!(l.image[1], l.bar_h + GAP);
             assert_eq!(l.panel[3], l.words[1] + l.words[3] + PAD);

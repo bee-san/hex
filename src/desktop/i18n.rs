@@ -18,6 +18,7 @@ mod airpods_stereo;
 mod backup_microphone;
 mod bluetooth_warm;
 mod calls;
+mod capture_intro;
 mod capture_unification;
 mod chinese_output;
 mod classic_indicator;
@@ -28,6 +29,7 @@ mod clock;
 mod cohere_v2;
 mod compositor_shortcuts;
 mod confirm_cancel;
+mod copy_qr_codes;
 mod dictation_menu;
 mod dictation_mic;
 mod dutch;
@@ -40,6 +42,7 @@ mod horizon_typing;
 mod hud_height;
 mod hungarian;
 mod italian;
+mod keep_long_dictations;
 mod labs;
 mod last_session;
 mod local_ocr;
@@ -71,10 +74,12 @@ mod portuguese;
 mod recording_editor;
 mod recording_hud;
 mod recording_shift_ink;
+mod remember_redaction;
 mod remote_transcription;
 mod rise_and_fall;
 mod routing;
 mod russian;
+mod screenshot_arrows;
 mod screenshot_copy_closes;
 mod screenshot_workflow;
 mod screenshots;
@@ -88,10 +93,12 @@ mod shortcuts;
 mod signature;
 mod sound_alike_vocabulary;
 mod sound_server;
+mod space_after_dictation;
 mod speaker_diarization;
 mod speaker_names;
 mod speaker_voice_names;
 mod start_in_menu_bar;
+mod step_markers;
 mod stills;
 mod strings;
 mod style;
@@ -405,6 +412,7 @@ pub(super) fn all_translations() -> impl Iterator<Item = &'static (&'static str,
         recording_editor::TRANSLATIONS,
         screenshots::TRANSLATIONS,
         stills::TRANSLATIONS,
+        capture_intro::TRANSLATIONS,
         capture_unification::TRANSLATIONS,
         unified_capture::TRANSLATIONS,
         routing::TRANSLATIONS,
@@ -424,6 +432,7 @@ pub(super) fn all_translations() -> impl Iterator<Item = &'static (&'static str,
         voice_remote::TRANSLATIONS,
         window_refresh::TRANSLATIONS,
         horizon_typing::TRANSLATIONS,
+        space_after_dictation::TRANSLATIONS,
         paste_dictation_audio::TRANSLATIONS,
         vocabulary_spellings::TRANSLATIONS,
         sound_alike_vocabulary::TRANSLATIONS,
@@ -432,8 +441,13 @@ pub(super) fn all_translations() -> impl Iterator<Item = &'static (&'static str,
         shortcut_picks_mode::TRANSLATIONS,
         shortcut_screens::TRANSLATIONS,
         navigation::TRANSLATIONS,
+        screenshot_arrows::TRANSLATIONS,
         screenshot_copy_closes::TRANSLATIONS,
         recording_shift_ink::TRANSLATIONS,
+        remember_redaction::TRANSLATIONS,
+        step_markers::TRANSLATIONS,
+        copy_qr_codes::TRANSLATIONS,
+        keep_long_dictations::TRANSLATIONS,
         shortcuts::TRANSLATIONS,
         compositor_shortcuts::TRANSLATIONS,
         history_actions::TRANSLATIONS,
@@ -929,6 +943,8 @@ mod tests {
         #[cfg(hex_capture)]
         include_str!("../rune_ui/capture/annotate.rs"),
         #[cfg(hex_capture)]
+        include_str!("../rune_ui/capture/intro.rs"),
+        #[cfg(hex_capture)]
         include_str!("../rune_ui/capture_capsule/mod.rs"),
         #[cfg(hex_capture)]
         include_str!("../rune_ui/capture_capsule/flow.rs"),
@@ -1097,6 +1113,28 @@ mod tests {
         assert!(checked > 300, "only {checked} translated strings found");
     }
 
+    /// The screenshot editor's arrow style picker strings live outside
+    /// `SOURCES` and include enum-backed names, so check them directly.
+    #[test]
+    fn every_arrow_style_string_has_every_language() {
+        let table: std::collections::HashMap<_, _> = all_translations().copied().collect();
+        for english in [
+            "Arrow style",
+            "Style",
+            "Straight",
+            "Curved",
+            "Elbow",
+            "Start cap",
+            "End cap",
+            "None",
+            "Chevron",
+            "Triangle",
+            "Dot",
+        ] {
+            assert_every_language(&table, english);
+        }
+    }
+
     /// The refused-paste notice is looked up through a constant, not a `tr`
     /// literal at its call site, so its table entry is checked here.
     #[test]
@@ -1245,6 +1283,7 @@ mod tests {
     fn every_ocr_message_has_every_language() {
         let table: std::collections::HashMap<_, _> = all_translations().copied().collect();
         for english in [
+            "Preparing text recognition…",
             "Reading text…",
             "Text copied",
             "No text found",

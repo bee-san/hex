@@ -45,8 +45,11 @@ compositor answers `bound` or `denied` and then sends presses and releases.
 Settings shows a bound key as granted and a denied or revoked one as not
 granted; the compositor's reason goes to the log. The bindings live only as
 long as the listener's own Wayland connection, so stopping Hex releases every
-key and nothing is written to the compositor's config. Escape and mouse
-buttons stay unbound, as on the portal. Without the protocol, or with the lab
+key and nothing is written to the compositor's config. A mouse's side buttons
+(`mouse4` and `mouse5`, `BTN_SIDE` and `BTN_EXTRA`) bind this way too, alone or
+with modifiers, and Settings records them while the lab is on; the portal can't
+name them. Escape and every other mouse button stay unbound, as on the portal.
+Without the protocol, or with the lab
 off, the portal path above runs unchanged. Settings › Labs lists the card only
 where the compositor offers the protocol (or while it is on). The `xx-`
 namespace is experimental and will likely be renamed when it is stabilised.
@@ -477,7 +480,11 @@ sound card (the first one, unless ALSA's configuration names another), so
 neither a picked microphone nor System default records from the microphone
 named. Hex notices when the sound server lists none of its streams after an
 open; General lists the inputs again, and the **Microphone** row says so and
-suggests installing `pipewire-alsa`, then restarting Hex (#3970).
+suggests installing `pipewire-alsa`, then restarting Hex (#3970). When that
+card has no microphone at all (an HDMI-only first card), ALSA's default fails
+to open before any stream exists; if the sound server lists microphones, Hex
+shows the same note and the open error (in `hex status` and the log) says to
+install `pipewire-alsa` (#4599).
 A dictation whose microphone stops mid-recording keeps the audio heard before
 the loss, as on macOS and Windows: it is transcribed, kept in History and for
 Paste last dictation, and copied instead of pasted (never with Live typing or a
@@ -566,7 +573,9 @@ dictation rules:
   Open** shows the desktop's own dialog for Hex's shortcuts, and Settings
   follows what you choose there. KDE asks once in a "Global Shortcuts
   Requested" dialog; Hex waits for your answer, and if you cancel it KDE asks
-  again the next time Hex binds. Hex's shortcuts are listed under **Hex** in
+  again the next time Hex binds. `xdg-desktop-portal-gnome` 48.0 (Debian 13)
+  reports a granted bind as failed (response code 2) while still listing the
+  shortcuts; Hex keeps any shortcuts such a reply lists (#4675). Hex's shortcuts are listed under **Hex** in
   System Settings › Keyboard › Shortcuts. The portal identifies Hex by its app id
   `anomaly.hex`, its installed `anomaly.hex.desktop` entry, and by inspecting
   the Hex process. A downloaded executable has no entry, so Hex writes a minimal
@@ -615,6 +624,12 @@ hl.bind("End", hl.dsp.global("anomaly.hex:dictation"))
 hl.bind("F10", hl.dsp.global("anomaly.hex:paste-last"))
 ```
 
+  A mouse button bound this way can't hold to draw in Annotate: while any
+  button is down, Hyprland keeps the pointer on the window underneath, so the
+  ink never gets it. Use a keyboard key, or on 0.57 and newer turn on
+  **Labs › Compositor shortcuts** and record a side button in Settings
+  (#5103).
+
   Traditional Hyprland configs write
   `bind = , End, global, anomaly.hex:dictation`. Hex 3.3 and earlier put the
   recorded key in the name (`anomaly.hex:dictation-ALT-space`); Hex still
@@ -645,7 +660,12 @@ hex dictation toggle    # one key: start, then stop and transcribe
 hex paste-last          # paste the last dictation again
 hex typed-text          # Labs › Transform typed text: replace the focused field's text
 hex dictation toggle --raw  # dictate without processing: paste the words as heard
+hex model switch        # Labs › Model switch shortcut: swap to the other model, and back
 ```
+
+With Labs › Model switch shortcut on, General still shows **Other model**, the
+model and language `hex model switch` swaps to; only its key is bound in the
+desktop.
 
 For example, hold-to-dictate on F9 in Sway, and a toggle in any desktop that
 runs commands on key presses only:
@@ -875,7 +895,8 @@ whenever a session starts, so reopening it per paste would pop up constantly.
   Automated coverage uses synthetic frames, pure dispatch/error-mapping tests,
   and headless UI scenes. In one physical Sway live session, Remote Dictation
   Screenshot captured an XWayland window's BGR888 shm frame and reached OpenCode
-  Console with HTTP 200, covering the packed 24-bit BGR888 decode path. The X11,
+  Console with HTTP 200, covering the packed 24-bit BGR888 decode path but not
+  its colors; the channel order is checked only by unit tests. The X11,
   Sway, and KWin capture backends themselves predate Remote Dictation (from local
   OCR); signed-in Remote Screenshot has not been re-verified end-to-end on KWin or
   X11 on this branch, and macOS and Windows Remote Screenshot remain live-unverified
@@ -905,6 +926,14 @@ whenever a session starts, so reopening it per paste would pop up constantly.
   which that click only closes), a session is sent, the desktop moves the
   keyboard elsewhere, or the capsule hides. The capsule's other states, and
   the capsule on X11 or XWayland, never take the keyboard.
+- Labs › Record the screen under the pointer (`hex labs on
+  annotate-pointer-screen`, off by default) finds the pointer's monitor
+  through `ext-image-copy-capture-v1` cursor sessions. Where the compositor
+  doesn't offer them (KDE), Hex briefly covers each monitor with a transparent
+  layer-shell surface and sees which one the pointer enters, before the
+  recording starts; what you were hovering may lose its hover. Each monitor's
+  ScreenCast picker shows once. When neither way answers (GNOME, or a mouse
+  button held down), the portal's one remembered screen is recorded.
 - Shortcuts come from the GlobalShortcuts portal or from your own keybindings
   for the `hex` commands ([Shortcuts](#shortcuts)). Hex reads no input devices
   and needs no `input` group membership or other device permission. If the

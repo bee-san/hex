@@ -73,6 +73,7 @@ fn recording_screenshot_key(name: &str) -> bool {
                 | "screenshots.quality"
                 | "screenshots.show_clicks"
                 | "screenshots.show_shortcuts"
+                | "screenshots.intro_seen"
         )
 }
 
@@ -210,6 +211,9 @@ mod tests {
                 "screenshots.copy_file",
                 "screenshots.quick_access",
                 "screenshots.confirm_delete",
+                "screenshots.copy_closes",
+                "screenshots.redaction_style",
+                "screenshots.redaction_strength",
                 "screenshots.dismiss_hint_shown",
                 "screenshots.destination",
                 "screenshots.record_save_file",
@@ -290,6 +294,7 @@ mod tests {
                     "labs.screenshots",
                     "labs.screen_recording",
                     "labs.screenshot_auto_close",
+                    "labs.screenshot_copy_closes",
                     "labs.unified_capture",
                 ] {
                     assert!(keys().all(|key| key.key != name), "{name}");
@@ -430,6 +435,7 @@ mod tests {
                     "screenshots.record_hotkey",
                     "screenshots.folder",
                     "screenshots.record_microphone",
+                    "screenshots.intro_seen",
                 ] {
                     let key = keys().find(|key| key.key == name).expect(name);
                     let error = check_write(key, &env).err();
@@ -503,6 +509,9 @@ mod tests {
                     "screenshots.copy_file",
                     "screenshots.quick_access",
                     "screenshots.confirm_delete",
+                    "screenshots.copy_closes",
+                    "screenshots.redaction_style",
+                    "screenshots.redaction_strength",
                     "screenshots.destination",
                     "screenshots.history_enabled",
                 ] {

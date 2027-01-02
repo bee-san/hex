@@ -71,7 +71,9 @@ each page's title lined up with its cards' leading edge. An iPhone (compact widt
   learned below the switch), and under **Advanced**, Record typing logs (off
   by default) with its Typing logs viewer while it's on; last, under **Feedback**, what
   Send feedback sends and when (only in a build with a report key).
-- **Labs**, in five groups: **Dictation**: While dictating, Two-language dictation, Show what goes in,
+- **Labs**: **Meetings** first (off until turned on; it puts a Meetings row on Home above the
+  four pages, with the meeting under way over it; see [meetings.md](meetings.md)), then five
+  groups: **Dictation**: While dictating, Two-language dictation, Show what goes in,
   Live words from the speech model, Voice isolation and Clean up with Apple Intelligence;
   **Output**: Signature (below the switch while it's on, its one line, at most 200 characters,
   empty appending nothing; on, every normal dictation in the app and in the keyboard ends with
@@ -89,7 +91,7 @@ each page's title lined up with its cards' leading edge. An iPhone (compact widt
   with "Needs an iPhone with 6 GB of memory", where it can't run), Adaptive touch (on until
   turned off; below it while it is on, its status, Shift key targets — on until turned off —
   and Reset touch learning), Two-thumb selection, Trackpad haptics (on until turned off),
-  Steadier key haptics (on until turned off), Delete swiped words letter by letter, Hide word
+  Steadier key haptics (on until turned off), Delete slider, Delete swiped words letter by letter, Hide word
   suggestions, Emoji shortcodes and Learn each language separately. Six Labs switches are on
   until turned off for new/unset users while preserving any explicit stored off choice:
   Adaptive touch, Shift key targets, Smart context autocorrect, Swipe typing in more
@@ -101,7 +103,8 @@ added, Full Access not confirmed yet), `setup-sheet`, `setup-sheet-microphone`
 (before iOS has asked for the microphone), and
 `settings-<dictation|keyboard|privacy|experiments>[-on][-end]`, and
 `model-card-<waiting|downloading|ready>` (Home's speech model card, with English
-dictation and no keyboard limit, so nothing downloads),
+dictation and no keyboard limit, so nothing downloads), `meetings-<name>`
+([meetings.md](meetings.md#simulator-scenes)),
 `settings-dictation-model-<english|multilingual>-<waiting|downloading|ready>` (Settings ›
 Dictation › Model with that model picked and its download in that state; waiting wants
 `--simulate-cellular`, which makes Hex read the connection as off Wi-Fi). Each settings scene writes
