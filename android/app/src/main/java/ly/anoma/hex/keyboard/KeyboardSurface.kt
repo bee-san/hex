@@ -1,5 +1,6 @@
 package ly.anoma.hex.keyboard
 
+import ly.anoma.hex.keyboard.japanese.JapaneseProblem
 import ly.anoma.hex.typing.Suggestion
 
 /** What the engine shows: the keys' page and the strip's slots. */
@@ -14,4 +15,6 @@ internal interface KeyboardSurface {
     fun undoDictation(shown: Boolean)
     /** The strip's tools changed (Labs › Keyboard › Keyboard tools): Undo follows the last autocorrection. */
     fun toolsChanged() {}
+    /** Japanese typing can't run properly ([problem]): the strip says so, once. */
+    fun japaneseNotice(problem: JapaneseProblem) {}
 }

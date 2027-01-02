@@ -68,6 +68,7 @@ import ly.anoma.hex.typing.AdaptiveTouchStore
 import ly.anoma.hex.typing.FastTaps
 import ly.anoma.hex.typing.ImportedWords
 import ly.anoma.hex.keyboard.japanese.JapaneseInput
+import ly.anoma.hex.keyboard.japanese.flipped
 import ly.anoma.hex.words.WordsStore
 import ly.anoma.hex.typing.PersonalDictionary
 import ly.anoma.hex.typing.PersonalWords
@@ -151,7 +152,7 @@ class HexKeyboard : InputMethodService() {
      * switch, and the keys follow dictation again rather than a layout pinned in Keyboard settings. */
     internal fun flipLanguage() {
         engine.settleJapanese()
-        val next = if (layoutLanguage == Spoken.Japanese) DictationLanguage.English else DictationLanguage.Japanese
+        val next = flipped(layoutLanguage)
         feedback.layout = null; preferences.language = next; nextEnglish = null
     }
     internal val layoutLanguage get() = feedback.pinnedLayout ?: preferences.spoken.layout ?: Spoken.English
@@ -185,7 +186,7 @@ class HexKeyboard : InputMethodService() {
             },
             background = words,
             emoji = EmojiWords(assets, words),
-            japanese = JapaneseInput(this),
+            japanese = { JapaneseInput(this) },
             learned = { if (preferences.learnFixes) fixes.record(it) },
             adaptiveTouch = { if (feedback.adaptiveTouch) AdaptiveTouchStore.get(this) else null },
             fastTaps = { if (feedback.fastTaps) FastTaps(feedback.fastTapsGain) { feedback.fastTapsGain = it } else null },

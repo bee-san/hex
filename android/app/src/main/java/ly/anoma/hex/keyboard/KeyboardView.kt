@@ -10,6 +10,7 @@ import android.widget.LinearLayout
 import androidx.core.view.children
 import androidx.core.view.doOnPreDraw
 import ly.anoma.hex.R
+import ly.anoma.hex.keyboard.japanese.JapaneseProblem
 import ly.anoma.hex.speech.SpeechPhase
 import ly.anoma.hex.typing.Suggestion
 
@@ -70,6 +71,15 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard, val 
     override fun shown(slots: List<Suggestion?>) = strip.suggestions(slots)
     override fun undoDictation(shown: Boolean) = strip.undo(shown)
     override fun toolsChanged() = strip.update()
+    /** Japanese typing can't run properly ([problem]): the strip says so, once, in place of the hint, until the next key,
+     * a tap or its ✕. */
+    override fun japaneseNotice(problem: JapaneseProblem) {
+        val text = context.getString(when (problem) {
+            is JapaneseProblem.Dictionary -> R.string.keyboard_note_japanese_dictionary
+            is JapaneseProblem.Unavailable -> R.string.keyboard_note_japanese_unavailable
+        })
+        notice(StripNotice(text, context.getString(R.string.keyboard_note_dismiss), tap = {}, dismiss = {}))
+    }
     fun notice(notice: StripNotice?) = strip.notice(notice)
     /** The strip's notice showing now, if any. */
     val shownNotice get() = strip.shownNotice

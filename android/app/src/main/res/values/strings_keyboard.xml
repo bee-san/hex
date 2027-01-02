@@ -28,6 +28,10 @@
     <!-- A swipe while a dictation language without a typing model is dictated (no layout pinned) types nothing: the
          strip says so, once per field. %1$s is the language as the space bar names it (Nederlands, Polski…). -->
     <string name="keyboard_note_swipe">Swipe typing isn’t available in %1$s yet</string>
+    <!-- Japanese typing (Mozc) couldn't start on this build: the strip says so once, on the first key typed on 日本語. -->
+    <string name="keyboard_note_japanese_unavailable">Japanese typing isn’t working on this build</string>
+    <!-- Mozc started without its dictionary (its minimal engine): kana only, no words. Said once, as above. -->
+    <string name="keyboard_note_japanese_dictionary">Japanese typing’s dictionary didn’t load: kana only</string>
     <string name="keyboard_note_dismiss">Dismiss</string>
     <!-- Labs › Keyboard › Learn new words: a spelling kept as typed joined the personal dictionary; tapping the line
          takes it out again. %1$s is the word. -->
