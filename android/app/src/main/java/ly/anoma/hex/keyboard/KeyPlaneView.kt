@@ -71,7 +71,7 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
     private val insetTop = (rowHeight - keyHeight) / 2
     private val insetBottom = rowHeight - keyHeight - insetTop
     /** One row above the bottom row, in px: its step and its keycaps', and where the keycaps sit in it. */
-    private class Band(val pitch: Int, val key: Int) {
+    internal class Band(val pitch: Int, val key: Int) {
         val top = (pitch - key) / 2
         val under = pitch - key - top
     }
@@ -84,8 +84,14 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
      * pad, which have no number row (their first row is the digits) and, as Gboard's, stretch their three rows over
      * the same height, so switching pages never resizes the keyboard. A number or phone field's pad has its own. */
     private fun numberBand(page: KeyboardPage?) = page != null && page.numberRow && (page.pad == null || page.pad == Pad.Symbols)
-    /** The rows above the bottom row on [page], top first. */
+    /** The rows above the bottom row on [page], top first. 日本語 12キー (Labs › Keyboard › Japanese 12-key layout) draws
+     * four rows of three keys in the three letter rows' height, so its keyboard is as tall as every other layout's. */
     private fun bands(page: KeyboardPage?): List<Band> = when {
+        page?.twelveKeyLetters == true -> {
+            val total = 3 * plain.pitch
+            val gapPx = plain.pitch - plain.key
+            List(4) { i -> val p = total / 4 + if (i < total % 4) 1 else 0; Band(p, (p - gapPx).coerceAtLeast(0)) }
+        }
         !numberBand(page) -> List(3) { plain }
         page!!.digits != null -> List(3) { letterBand }
         else -> {
@@ -133,6 +139,9 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
     private val henkan: KeyCap
     // 日本語's letters: the input-mode key at the bottom row's left end, labelled with the mode it is in (A or あ).
     private val japaneseModeKey: KeyCap
+    // 日本語 12キー (Labs › Keyboard › Japanese 12-key layout): delete on the bottom row, where the board's own 、。 key
+    // leaves no comma key to sit beside.
+    private val twelveDelete: KeyCap
     // SwiftKey layout's {&= page: four marks between space and enter, gone on every other page.
     private val markKeys = ArrayList<KeyCap>()
     // SwiftKey layout's held comma: the dictation its hold is about to start, and the key whose hold started one.
@@ -164,6 +173,8 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
     private var deleting = false
     private var repeated = false
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
+    /** 日本語 12キー's keys ([TwelveKeyPad]), drawn into [rows] in place of the letter rows. */
+    private val twelvePad = TwelveKeyPad(context, ime, feedback, caps, roll, side, gap, reach)
     private val spaceGesture = SpaceGesture(KeyboardMetrics.CURSOR_START * density, KeyboardMetrics.CURSOR_STEP * density, slop.toFloat(),
         KeyboardMetrics.LANGUAGE_FLICK * density)
     private var cursorSlide: CursorSlide? = null
@@ -428,6 +439,9 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
             context.getString(R.string.keyboard_japanese_mode_romaji), modifier, 17f) { ime.engine.toggleJapaneseInput() }
         japaneseModeKey.textEntry = false
         japaneseModeKey.visibility = GONE
+        // 日本語 12キー's delete: the bottom row's, as that board's own 、。 key leaves no comma key to sit beside.
+        twelveDelete = newDeleteKey()
+        twelveDelete.visibility = GONE
         repeat(KeyboardLetters.SWIFTKEY_BOTTOM.length) { i ->
             val mark = KeyboardLetters.SWIFTKEY_BOTTOM[i].toString()
             val k = caps.cap(mark, mark) { ime.engine.type(mark) }
@@ -443,6 +457,7 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
             enterKey to KeyboardMetrics.ENTER)) { bottom.add(key, at, width); at += width }
         for (k in markKeys) bottom.add(k, 10f, 0f)
         bottom.add(japaneseModeKey, 10f, 0f)
+        bottom.add(twelveDelete, 10f, 0f)
         for (k in listOf(spaceTwin, bottomMiddle)) { bottom.add(k, 10f, 0f); k.visibility = GONE }
         // Gboard's emoji panel ends with ABC and delete; Hex puts a space bar between them.
         val letters = caps.cap(context.getString(R.string.keyboard_letters_label), context.getString(R.string.keyboard_letters),
@@ -465,6 +480,16 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
      * 2.25 cells. */
     private fun gboardBottom(page: KeyboardPage?): List<Pair<KeyCap, Float>> {
         val row = ArrayList<Pair<KeyCap, Float>>()
+        // 日本語 12キー: ?123, emoji, space, 変換, delete and enter; the board has its own 、。 key.
+        if (page?.twelveKeyLetters == true) {
+            row += modeKey to KeyboardMetrics.TWELVE_MODE
+            row += emojiKey to KeyboardMetrics.TWELVE_EMOJI
+            row += spaceKey to KeyboardMetrics.TWELVE_SPACE
+            row += henkan to KeyboardMetrics.TWELVE_HENKAN
+            row += twelveDelete to KeyboardMetrics.TWELVE_DELETE
+            row += enterKey to KeyboardMetrics.TWELVE_ENTER
+            return row
+        }
         if (page?.japaneseLetters == true) {
             row += japaneseModeKey to KeyboardMetrics.INPUT_MODE
             row += modeKey to KeyboardMetrics.JAPANESE_MODE
@@ -507,7 +532,7 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
                 spaceKey to KeyboardMetrics.SPACE, period to KeyboardMetrics.PERIOD, enterKey to enter)
         }
         val shown = keys.mapTo(HashSet()) { it.first }
-        for (k in listOf(modeKey, comma, emojiKey, spaceKey, henkan, period, enterKey, japaneseModeKey) + markKeys) {
+        for (k in listOf(modeKey, comma, emojiKey, spaceKey, henkan, period, enterKey, japaneseModeKey, twelveDelete) + markKeys) {
             val visibility = if (k in shown) VISIBLE else GONE
             if (k.visibility != visibility) { if (visibility == GONE) k.isPressed = false; k.visibility = visibility }
         }
@@ -572,8 +597,9 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
         // Shift only recases the letters and changes nothing on the symbol pages: neither draws the keys again,
         // which would drop a key a second finger is already on (typing the first of a sentence turns shift off).
         // A changed Labs letter-symbol setting draws them again, so the next showing picks it up.
-        // Labs › Keyboard › Split keyboard when unfolded, on a screen as wide as a tablet's ([SplitKeys]).
-        val split = ime.feedback.splitUnfolded && SplitKeys.applies(resources.configuration)
+        // Labs › Keyboard › Split keyboard when unfolded, on a screen as wide as a tablet's ([SplitKeys]). 日本語 12キー
+        // (Labs › Keyboard › Japanese 12-key layout) is never split: its board is three keys a row.
+        val split = ime.feedback.splitUnfolded && SplitKeys.applies(resources.configuration) && !page.twelveKeyLetters
         if (shown != null && page.copy(shifted = shown.shifted, locked = shown.locked) == shown &&
             letterSymbols == letterSymbolsDrawn && split == splitDrawn) {
             current = page; if (!page.symbols) relabel(page); return
@@ -599,7 +625,7 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
         // Labs › Keyboard › Number row: the digits above the letters, in a row of their own.
         page.digits?.let { addDigitRow(it, columns) }
         val bands = bands(page)
-        for ((index, line) in lines.withIndex()) {
+        if (page.twelveKeyLetters) twelvePad.show(rows, bands) else for ((index, line) in lines.withIndex()) {
             val band = bands[index]
             val top = if (index == 0 && page.digits == null) reach else 0
             val row = KeyRowLayout(context, splitTotal ?: columns, this.side, gap, band.top + top, band.under)

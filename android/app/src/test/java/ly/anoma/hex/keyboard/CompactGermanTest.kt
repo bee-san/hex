@@ -35,7 +35,9 @@ class CompactGermanTest {
     @Test fun otherLayoutsIgnoreIt() {
         for (language in Spoken.entries.filter { it.layoutCode != "de" }) {
             assertEquals(page(language, compact = false).lines, page(language, compact = true).lines)
-            assertEquals(language.layoutCode, page(language, compact = true).letterLayout)
+            // 日本語 12キー draws 日本語's pages, so its letter layout is 日本語's; every other layout keeps its own code.
+            assertEquals(if (language == Spoken.JapaneseTwelve) Spoken.Japanese.layoutCode else language.layoutCode,
+                page(language, compact = true).letterLayout)
         }
     }
 }

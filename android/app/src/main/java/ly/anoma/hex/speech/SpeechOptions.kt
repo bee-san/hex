@@ -20,6 +20,9 @@ internal enum class Spoken(val code: String, val label: String, val hasModel: Bo
     Swedish("sv", "Svenska", hasModel = false), Turkish("tr", "Türkçe", hasModel = false),
     // Romaji on the English keys, turned into kana and kanji by Mozc.
     Japanese("ja", "日本語", hasModel = false),
+    // Labs › Keyboard › Japanese 12-key layout: Gboard's 12 キー flick board, typing kana through Mozc's
+    // FLICK_TO_HIRAGANA table (ly.anoma.hex.keyboard.japanese.JapaneseTwelveKey). Dictates as 日本語 does.
+    JapaneseTwelve("ja12", "日本語 12キー", hasModel = false, labs = true),
     Greek("el", "Ελληνικά", hasModel = false),
     // Apple's Arabic keyboard's rows and holds, as iPhone Hex draws them (iOS KeyboardLanguage.swift, #2433):
     // Arabic writes without capitals, so shift types the same letters, and its digits are Eastern Arabic.
@@ -29,15 +32,19 @@ internal enum class Spoken(val code: String, val label: String, val hasModel: Bo
 
     // Whisper calls Bokmål "no"; the keyboard and its model use BCP 47 "nb".
     val layoutCode get() = if (this == Norwegian) "nb" else code
+    /** The layout whose dictation this one follows: 日本語 12キー is 日本語's other board, so it dictates in 日本語. */
+    val dictatesAs get() = if (this == JapaneseTwelve) Japanese else this
     companion object {
         fun matching(code: String?): Spoken? = when (code) {
             "no", "nb", "nn" -> Norwegian
             else -> entries.firstOrNull { it.code == code }
         }
-        /** The layouts Keyboard › Keyboard layout offers: the Arabic and Korean ones only while their Labs › Keyboard
-         * switch is on, so the lab off hides it exactly as a shipped build does. */
-        fun available(arabicLayout: Boolean = false, koreanLayout: Boolean = false): List<Spoken> =
-            entries.filter { !it.labs || (it == Arabic && arabicLayout) || (it == Korean && koreanLayout) }
+        /** The layouts Keyboard › Keyboard layout offers: the Arabic, Korean and Japanese 12-key ones only while
+         * their Labs › Keyboard switch is on, so the lab off hides it exactly as a shipped build does. */
+        fun available(arabicLayout: Boolean = false, koreanLayout: Boolean = false,
+                      japaneseTwelveKey: Boolean = false): List<Spoken> =
+            entries.filter { !it.labs || (it == Arabic && arabicLayout) || (it == Korean && koreanLayout) ||
+                (it == JapaneseTwelve && japaneseTwelveKey) }
     }
 }
 
@@ -74,9 +81,10 @@ internal enum class DictationLanguage(val code: String, val label: String, val l
             else -> entries.firstOrNull { it.code == code }
         }
         /** Automatic: the keyboard's layout when one is chosen there, as iPhone dictation follows the
-         * keyboard's language, else the first of the phone's languages Hex dictates, else English. */
+         * keyboard's language, else the first of the phone's languages Hex dictates, else English. 日本語 12キー is
+         * 日本語's other board, so it dictates in 日本語 ([Spoken.dictatesAs]). */
         fun automatic(keyboard: Spoken?, system: List<String>): DictationLanguage =
-            entries.firstOrNull { keyboard != null && it.layout == keyboard }
+            entries.firstOrNull { keyboard != null && it.layout == keyboard.dictatesAs }
                 ?: system.firstNotNullOfOrNull(::matching) ?: English
         /** Labs › Automatic listens for the language: the languages Automatic chooses among, at most three. Its own
          * language ([keyboard], [automatic]'s) comes first and is kept unless the speech is clearly another; then the

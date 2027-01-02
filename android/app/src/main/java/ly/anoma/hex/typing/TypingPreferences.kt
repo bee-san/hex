@@ -146,10 +146,15 @@ internal class TypingPreferences(private val prefs: SharedPreferences) {
     var koreanLayout: Boolean
         get() = prefs.getBoolean(KOREAN_LAYOUT, false)
         set(value) { prefs.edit().putBoolean(KOREAN_LAYOUT, value).apply() }
+    /** Labs › Keyboard › Japanese 12-key layout: 日本語 12キー, Gboard's 12 キー flick board, joins Keyboard › Keyboard
+     * layout beside 日本語. Off by default; the chosen layout is kept while it is off. */
+    var japaneseTwelveKey: Boolean
+        get() = prefs.getBoolean(JAPANESE_TWELVE_KEY, false)
+        set(value) { prefs.edit().putBoolean(JAPANESE_TWELVE_KEY, value).apply() }
     /** The layout pinned in Keyboard › Keyboard layout, unless it is a Labs one whose switch is off: it stays saved,
      * so turning the lab back on restores it. */
     val pinnedLayout: Spoken?
-        get() = layout?.takeIf { it in Spoken.available(arabicLayout, koreanLayout) }
+        get() = layout?.takeIf { it in Spoken.available(arabicLayout, koreanLayout, japaneseTwelveKey) }
     /** Labs › Keyboard › SwiftKey words: the words imported from another keyboard's export ([ImportedWords])
      * join your own words in suggestions. Off by default; the imported list stays on the phone while off. */
     var importedWords: Boolean
@@ -451,6 +456,7 @@ internal class TypingPreferences(private val prefs: SharedPreferences) {
         const val HUNGARIAN_QWERTY = "hungarianQwerty"
         const val ARABIC_LAYOUT = "arabicLayout"
         const val KOREAN_LAYOUT = "koreanLayout"
+        const val JAPANESE_TWELVE_KEY = "japaneseTwelveKey"
         const val LEARN_WORDS = "learnWords"
         const val ADAPTIVE_TOUCH = "adaptiveTouch"
         const val FAST_TAPS = "fastTaps"
