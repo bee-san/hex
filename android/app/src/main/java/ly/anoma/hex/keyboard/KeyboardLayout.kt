@@ -2,6 +2,7 @@ package ly.anoma.hex.keyboard
 
 import android.text.InputType
 import android.view.inputmethod.EditorInfo
+import ly.anoma.hex.keyboard.japanese.JapaneseInputMode
 import ly.anoma.hex.speech.Spoken
 
 /** The enter key: the editor's own label, else one of the standard actions, else plain return. */
@@ -55,6 +56,8 @@ internal data class KeyboardPage(
     val compactGerman: Boolean = false,
     /** Labs › Keyboard › Hungarian QWERTY layout: Hungarian's letters on QWERTY instead of QWERTZ, the same holds. */
     val hungarianQwerty: Boolean = false,
+    /** The 日本語 layout's input mode, shown on the ローマ字/かな key at the letters' bottom row left end. */
+    val japaneseMode: JapaneseInputMode = JapaneseInputMode.Romaji,
 ) {
     /** Which letters the keys draw and hold: [KeyboardLetters.COMPACT_GERMAN] for German with Compact German layout
      * on, [KeyboardLetters.HUNGARIAN_QWERTY] for Hungarian with Hungarian QWERTY layout on, else the layout's own code. */
@@ -107,9 +110,13 @@ internal data class KeyboardPage(
         else -> "."
     }
 
+    /** Whether this is 日本語's letters page (not its symbol pages or the SwiftKey layout): where its 変換 key and its
+     * ローマ字/かな input-mode key sit. */
+    val japaneseLetters: Boolean get() = language == Spoken.Japanese && !symbols && !swiftKey
+
     /** The 変換 key on the bottom row: 日本語's letters page, beside the space bar. It converts or steps to the next
      * candidate while composing and types nothing otherwise. */
-    val henkan: Boolean get() = language == Spoken.Japanese && !symbols && !swiftKey
+    val henkan: Boolean get() = japaneseLetters
 
     /** The ten digits above the letter rows while the number row shows; ?123 and the pads keep their own. */
     val digits: String? get() = if (numberRow && !symbols && pad == null) digitSet else null
@@ -189,6 +196,13 @@ internal object KeyboardMetrics {
      * the row. */
     const val HENKAN = 1.5f
     const val SPACE_WITH_HENKAN = SPACE - HENKAN
+    /** The ローマ字/かな input-mode key at 日本語's bottom row left end, where Gboard's あ/A key sits, and the slightly
+     * narrower ?123, 変換 and enter keys beside it so the space bar still has 2.25 cells of the row's ten. */
+    const val INPUT_MODE = 1f
+    const val JAPANESE_MODE = 1.25f
+    const val JAPANESE_HENKAN = 1.25f
+    const val JAPANESE_ENTER = 1.25f
+    const val SPACE_WITH_INPUT_MODE = 10f - INPUT_MODE - JAPANESE_MODE - COMMA - EMOJI - JAPANESE_HENKAN - PERIOD - JAPANESE_ENTER
     /** The emoji grid's cell, as Gboard's (a 45 dp row pitch, nine across in portrait). */
     const val EMOJI_CELL = 45f
     const val EMOJI_CELL_LANDSCAPE = 38f

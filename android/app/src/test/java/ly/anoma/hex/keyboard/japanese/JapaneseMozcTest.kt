@@ -205,6 +205,39 @@ class JapaneseMozcTest {
         assertEquals(listOf(JapaneseEngine.Candidate(42, "火")), shown.candidates)
     }
 
+    @Test fun switchingToKanaResendsTheRequestWithMozcsFiftyKeysTableAndSendsKanaAsKeyCodes() {
+        val sent = ArrayList<ByteArray>()
+        val mozc = Mozc.open { command ->
+            sent += command
+            val type = input(command)?.long(1)
+            if (type == 1L || type == 17L) ProtoWriter().message(2, ProtoWriter().int(1, 7)).toBytes() else typedReply()
+        }!!
+        sent.clear()
+        // The mode key asks for Request.SpecialRomanjiTable.FIFTY_KEYS_TO_HIRAGANA (46) by sending SET_REQUEST again:
+        // SessionHandler::SetRequest -> UpdateSessions hands the new table to the open session (Session::SetTable).
+        mozc.useTable(JapaneseInputMode.Kana.romanjiTable)
+        assertEquals(1, sent.size)
+        val set = input(sent[0])!!
+        assertEquals(17L, set.long(1)) // Input.type = SET_REQUEST
+        assertEquals(7L, set.long(2)) // Input.id = the session
+        val request = set.message(9)!!
+        assertEquals(1L, request.long(1)) // Request.zero_query_suggestion
+        assertEquals(1L, request.long(2)) // Request.mixed_conversion
+        assertEquals(46L, request.long(4)) // Request.special_romanji_table = FIFTY_KEYS_TO_HIRAGANA
+        assertEquals(listOf(20 to "QWERTY_MOBILE_TO_HIRAGANA", 46 to "FIFTY_KEYS_TO_HIRAGANA"),
+            JapaneseInputMode.entries.map { it.romanjiTable to it.tableName })
+        // A kana goes as its code point (CompositionInput::Init -> Util::CodepointToUtf8), looked up in
+        // 50keys-hiragana.tsv: た (U+305F) is there as た -> た.
+        mozc.type('た')
+        val key = input(sent.last())!!.message(3)!!
+        assertEquals(3L, input(sent.last())!!.long(1)) // Input.type = SEND_KEY
+        assertEquals('た'.code.toLong(), key.long(1)) // KeyEvent.key_code
+        // Back to ローマ字 asks for the QWERTY table again.
+        mozc.useTable(JapaneseInputMode.Romaji.romanjiTable)
+        assertEquals(20L, input(sent.last())!!.message(9)!!.long(4))
+        assertEquals(17L, input(sent.last())!!.long(1))
+    }
+
     private fun input(command: ByteArray): Proto? = Proto(command).message(1) // Command.input
 
     /** An Output with a committed result, a two-letter composition (as a group, as Mozc sends Preedit.Segment) and two

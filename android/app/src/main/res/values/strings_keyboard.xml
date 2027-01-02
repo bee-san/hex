@@ -35,6 +35,10 @@
     <!-- The 変換 key on 日本語's bottom row: a tap converts or steps to the next candidate, a hold cancels the composition. -->
     <string name="keyboard_henkan">変換</string>
     <string name="keyboard_henkan_cancel">Cancel the composition</string>
+    <!-- The 日本語 input-mode key at the bottom row's left end, labelled A in ローマ字 (Mozc's QWERTY table) and あ in
+         かな (the kana at each letter key's JIS position, Mozc's 50-key kana table): its TalkBack description. -->
+    <string name="keyboard_japanese_mode_romaji">Japanese input mode, romaji</string>
+    <string name="keyboard_japanese_mode_kana">Japanese input mode, kana</string>
     <!-- The strip's ▾ while composing on 日本語: opens Mozc's whole candidate list over the keys. -->
     <string name="keyboard_candidates_open">All candidates</string>
     <!-- The candidate window's category label, from Mozc's CandidateList.category (CONVERSION, PREDICTION and SUGGESTION). -->

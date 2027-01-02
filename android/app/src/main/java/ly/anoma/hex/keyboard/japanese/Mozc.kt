@@ -12,6 +12,7 @@ internal class Mozc private constructor(
     private val transport: (ByteArray) -> ByteArray?,
 ) : JapaneseEngine {
     override fun type(c: Char) = eval(keyInput(key().int(KEY_CODE, c.code.toLong())))
+    override fun useTable(romanjiTable: Int) { output(setRequest(session, romanjiTable)) }
     override fun space() = eval(specialInput(SPACE))
     override fun enter() = eval(specialInput(ENTER))
     override fun backspace() = eval(specialInput(BACKSPACE))
@@ -102,11 +103,8 @@ internal class Mozc private constructor(
         private const val WORD_ID = 1; private const val WORD_VALUE = 4; private const val WORD_ANNOTATION = 5
         private const val ANNOTATION_DESCRIPTION = 3; private const val ANNOTATION_SHORTCUT = 4
         // Request: what Mozc's Android keyboard asks for (suggestions with nothing typed, predictions mixed into
-        // conversion, romaji typed on a phone's QWERTY keys).
+        // conversion, and the transliteration table the input mode's keys are looked up in).
         private const val ZERO_QUERY = 1; private const val MIXED_CONVERSION = 2; private const val ROMANJI_TABLE_FIELD = 4
-        /** Request.SpecialRomanjiTable.QWERTY_MOBILE_TO_HIRAGANA, the table the request asks for. */
-        internal const val ROMANJI_TABLE = 20
-        internal const val ROMANJI_TABLE_NAME = "QWERTY_MOBILE_TO_HIRAGANA"
         /** What Mozc's minimal engine (no dictionary) reports as its data version (google/mozc engine/engine.h). */
         private const val MINIMAL_DATA_VERSION = "0.0.0"
 
@@ -166,12 +164,18 @@ internal class Mozc private constructor(
             if (created.long(OUTPUT_ERROR) == SESSION_FAILURE) { note(MozcFailure.Refused); return null }
             val id = created.long(OUTPUT_ID) ?: 0L
             if (id == 0L) { note(MozcFailure.NoSession); return null }
-            val request = ProtoWriter().bool(ZERO_QUERY, true).bool(MIXED_CONVERSION, true)
-                .int(ROMANJI_TABLE_FIELD, ROMANJI_TABLE.toLong())
-            val set = reply(transport, wrap(ProtoWriter().int(INPUT_TYPE, SET_REQUEST).int(INPUT_ID, id)
-                .message(INPUT_REQUEST, request)), record = true) ?: return null
+            val set = reply(transport, wrap(setRequest(id, JapaneseInputMode.Romaji.romanjiTable)), record = true) ?: return null
             if (set.long(OUTPUT_ERROR) == SESSION_FAILURE) { note(MozcFailure.Refused); return null }
             return Mozc(id, transport)
+        }
+
+        /** The SET_REQUEST that asks a session [id] for suggestions, mixed conversion and [romanjiTable]
+         * (Request.SpecialRomanjiTable: 20 for romaji keys, 46 for kana keys). SessionHandler::SetRequest applies it to
+         * every open session, table included, so sending it again switches the table. */
+        private fun setRequest(id: Long, romanjiTable: Int): ProtoWriter {
+            val request = ProtoWriter().bool(ZERO_QUERY, true).bool(MIXED_CONVERSION, true)
+                .int(ROMANJI_TABLE_FIELD, romanjiTable.toLong())
+            return ProtoWriter().int(INPUT_TYPE, SET_REQUEST).int(INPUT_ID, id).message(INPUT_REQUEST, request)
         }
 
         /** Loads libmozc.so and its dictionary, copied out of the APK once (Mozc maps it from a file). Records why not

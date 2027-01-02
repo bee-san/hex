@@ -2,6 +2,7 @@ package ly.anoma.hex.keyboard
 
 import ly.anoma.hex.keyboard.japanese.JapaneseConvert
 import ly.anoma.hex.keyboard.japanese.JapaneseInput
+import ly.anoma.hex.keyboard.japanese.JapaneseInputMode
 
 import android.os.Handler
 import android.os.Looper
@@ -73,7 +74,7 @@ internal class KeyboardEngine(
         /** Undo dictation stays this long unless something else happens first (iPhone Hex: 12 s). */
         const val UNDO_MS = 12_000L
     }
-    private val japaneseInput: JapaneseInput? by lazy { japanese?.invoke() }
+    private val japaneseInput: JapaneseInput? by lazy { japanese?.invoke()?.also { it.mode = feedback.japaneseInput } }
     private var pendingChip: Runnable? = null
     private val steady = SteadyStrip()
     var surface: KeyboardSurface? = null
@@ -248,6 +249,19 @@ internal class KeyboardEngine(
     fun cancelJapanese() {
         val input = japaneseTyping() ?: return
         if (input.cancel(target)) { edited(); showStrip(emptyList()); surface?.japaneseCandidates(null); inputDone() }
+    }
+
+    /** The mode key at the left end of 日本語's bottom row: commits what is composing as typed (as [settleJapanese]
+     * does), then switches ローマ字 ↔ かな, keeps the choice in the typing preferences and relabels the key. Other
+     * layouts have no mode key and never switch it. */
+    fun toggleJapaneseInput() {
+        if (layoutLanguage() != Spoken.Japanese || !target.connected) return
+        val input = japaneseInput ?: return
+        settleJapanese()
+        val next = feedback.japaneseInput.toggled()
+        feedback.japaneseInput = next
+        input.mode = next
+        showPlane()
     }
 
     /** Whether the strip's ▾ is there: something is being written on 日本語 and Mozc has candidates for it. */
@@ -551,7 +565,7 @@ internal class KeyboardEngine(
         surface?.showPage(KeyboardPage(layoutLanguage(), symbols, more, shift.uppercase, shift.locked, EnterKey.from(editor),
             FieldKind.of(editor?.inputType ?: 0), pad, feedback.numberRow,
             if (feedback.localCurrency && pad == null) LocalCurrency.local() else null, feedback.swiftKeyLayout,
-            feedback.compactGerman, feedback.hungarianQwerty))
+            feedback.compactGerman, feedback.hungarianQwerty, feedback.japaneseInput))
         // The strip's Emoji tool follows the page (Labs › Keyboard › Keyboard tools): the keys' emoji key is
         // on the letters only, never on a symbol page or a pad.
         val emoji = emojiAvailable

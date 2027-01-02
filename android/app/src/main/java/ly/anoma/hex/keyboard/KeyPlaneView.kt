@@ -29,6 +29,7 @@ import androidx.core.view.children
 import androidx.emoji2.emojipicker.EmojiPickerView
 import ly.anoma.hex.R
 import ly.anoma.hex.keyboard.japanese.JapaneseConvert
+import ly.anoma.hex.keyboard.japanese.JapaneseInputMode
 import ly.anoma.hex.speech.DictationLanguage
 import ly.anoma.hex.speech.LetterCase
 import ly.anoma.hex.typing.KeyGrid
@@ -130,6 +131,8 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
     private val period: KeyCap
     // 日本語's letters: converts or steps to the next candidate while composing, a hold cancels the composition.
     private val henkan: KeyCap
+    // 日本語's letters: the input-mode key at the bottom row's left end, labelled with the mode it is in (A or あ).
+    private val japaneseModeKey: KeyCap
     // SwiftKey layout's {&= page: four marks between space and enter, gone on every other page.
     private val markKeys = ArrayList<KeyCap>()
     // SwiftKey layout's held comma: the dictation its hold is about to start, and the key whose hold started one.
@@ -419,6 +422,12 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
         henkan.setOnLongClickListener { ime.engine.cancelJapanese(); true }
         HenkanKey.install(henkan) { ime.engine.cancelJapanese() }
         henkan.visibility = GONE
+        // 日本語's input-mode key, at the bottom row's left end as Gboard's あ/A key: shows the mode it is in and switches
+        // ローマ字 ↔ かな.
+        japaneseModeKey = caps.cap(JapaneseInputMode.Romaji.label,
+            context.getString(R.string.keyboard_japanese_mode_romaji), modifier, 17f) { ime.engine.toggleJapaneseInput() }
+        japaneseModeKey.textEntry = false
+        japaneseModeKey.visibility = GONE
         repeat(KeyboardLetters.SWIFTKEY_BOTTOM.length) { i ->
             val mark = KeyboardLetters.SWIFTKEY_BOTTOM[i].toString()
             val k = caps.cap(mark, mark) { ime.engine.type(mark) }
@@ -433,6 +442,7 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
             spaceKey to KeyboardMetrics.SPACE_WITH_HENKAN, henkan to KeyboardMetrics.HENKAN, period to KeyboardMetrics.PERIOD,
             enterKey to KeyboardMetrics.ENTER)) { bottom.add(key, at, width); at += width }
         for (k in markKeys) bottom.add(k, 10f, 0f)
+        bottom.add(japaneseModeKey, 10f, 0f)
         for (k in listOf(spaceTwin, bottomMiddle)) { bottom.add(k, 10f, 0f); k.visibility = GONE }
         // Gboard's emoji panel ends with ABC and delete; Hex puts a space bar between them.
         val letters = caps.cap(context.getString(R.string.keyboard_letters_label), context.getString(R.string.keyboard_letters),
@@ -450,9 +460,22 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
     }
 
     /** Gboard's bottom row, in tenths: ?123, comma, emoji, space, period, enter. On 日本語's letters 変換 sits beside
-     * the space bar, between space and period, space narrower by its width. */
+     * the space bar, between space and period, space narrower by its width, and the input-mode key (A or あ) opens
+     * the row at the left end where Gboard's あ/A key sits, the other keys a little narrower so the space bar keeps
+     * 2.25 cells. */
     private fun gboardBottom(page: KeyboardPage?): List<Pair<KeyCap, Float>> {
         val row = ArrayList<Pair<KeyCap, Float>>()
+        if (page?.japaneseLetters == true) {
+            row += japaneseModeKey to KeyboardMetrics.INPUT_MODE
+            row += modeKey to KeyboardMetrics.JAPANESE_MODE
+            row += comma to KeyboardMetrics.COMMA
+            row += emojiKey to KeyboardMetrics.EMOJI
+            row += spaceKey to KeyboardMetrics.SPACE_WITH_INPUT_MODE
+            row += henkan to KeyboardMetrics.JAPANESE_HENKAN
+            row += period to KeyboardMetrics.PERIOD
+            row += enterKey to KeyboardMetrics.JAPANESE_ENTER
+            return row
+        }
         row += modeKey to KeyboardMetrics.MODE
         row += comma to KeyboardMetrics.COMMA
         row += emojiKey to KeyboardMetrics.EMOJI
@@ -469,6 +492,11 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
     private fun layBottom(page: KeyboardPage) {
         val marks = page.bottomMarks
         val mode = KeyboardMetrics.MODE; val enter = KeyboardMetrics.ENTER
+        // The input-mode key shows the mode it is in, as Gboard's あ/A key does.
+        val japanese = page.japaneseMode
+        japaneseModeKey.label?.text = japanese.label
+        japaneseModeKey.contentDescription = context.getString(
+            if (japanese == JapaneseInputMode.Kana) R.string.keyboard_japanese_mode_kana else R.string.keyboard_japanese_mode_romaji)
         val keys: List<Pair<KeyCap, Float>> = when {
             !page.swiftKey -> gboardBottom(page)
             marks.isNotEmpty() -> listOf(modeKey to mode, spaceKey to 10f - mode - enter - marks.length) +
@@ -479,7 +507,7 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
                 spaceKey to KeyboardMetrics.SPACE, period to KeyboardMetrics.PERIOD, enterKey to enter)
         }
         val shown = keys.mapTo(HashSet()) { it.first }
-        for (k in listOf(modeKey, comma, emojiKey, spaceKey, henkan, period, enterKey) + markKeys) {
+        for (k in listOf(modeKey, comma, emojiKey, spaceKey, henkan, period, enterKey, japaneseModeKey) + markKeys) {
             val visibility = if (k in shown) VISIBLE else GONE
             if (k.visibility != visibility) { if (visibility == GONE) k.isPressed = false; k.visibility = visibility }
         }

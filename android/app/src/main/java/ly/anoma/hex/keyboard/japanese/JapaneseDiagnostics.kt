@@ -2,6 +2,7 @@ package ly.anoma.hex.keyboard.japanese
 
 import android.content.Context
 import java.io.File
+import ly.anoma.hex.typing.TypingPreferences
 
 /** Labs › Diagnostics' Japanese typing block: whether Mozc started and why not, its data version and romanji table, and
  * the dictionary file copied out of the APK. */
@@ -13,8 +14,10 @@ internal object JapaneseDiagnostics {
         Mozc.ensureStarted(app)
         val asset = runCatching { app.assets.openFd("mozc.data").use { it.length } }.getOrNull()
         val copied = File(app.noBackupFilesDir, "mozc/mozc.data").let { if (it.isFile) it.length() else null }
+        // The table it asks for is the one its input mode uses: 20 for ローマ字, 46 for かな.
+        val mode = TypingPreferences(app).japaneseInput
         return JapaneseFacts(Mozc.started, Mozc.failure, Mozc.dataVersion, Mozc.dictionaryLoaded, copied, asset,
-            Mozc.ROMANJI_TABLE, Mozc.ROMANJI_TABLE_NAME)
+            mode.romanjiTable, mode.tableName)
     }
 }
 
