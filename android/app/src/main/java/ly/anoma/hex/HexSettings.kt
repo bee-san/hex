@@ -323,6 +323,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
     val keyColor = remember(revision) { typing.keyColor }
     val holdDelay = remember(revision) { typing.holdDelay }
     val testOnHome = remember(revision) { typing.testKeyboardOnHome }
+    val japanesePredictions = remember(revision) { typing.japanesePredictions }
     // A hidden field or leaving Labs shows the saved line again, never an unsaved draft.
     LaunchedEffect(page, signature) { if (page != Page.Labs || !signature) signatureDraft = speech.signatureText }
     LaunchedEffect(page, learnFixes) { if (page != Page.Labs || !learnFixes) forgetting = false }
@@ -909,6 +910,11 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                 Rule()
                                 Toggle(stringResource(R.string.test_keyboard_on_home), stringResource(R.string.test_keyboard_on_home_detail),
                                     testOnHome) { typing.testKeyboardOnHome = it }
+                                Rule()
+                                // Labs › Keyboard › Japanese predictions: off, the 日本語 strip shows Mozc nothing with
+                                // the composition empty and Mozc is asked nothing at a commit or a field opening.
+                                Toggle(stringResource(R.string.japanese_predictions), stringResource(R.string.japanese_predictions_detail),
+                                    japanesePredictions, noteLines = Int.MAX_VALUE) { typing.japanesePredictions = it }
                             }
                             // Hex Preview and debug builds only.
                             if (BuildConfig.DIAGNOSTICS) {

@@ -357,6 +357,8 @@
     <string name="key_color_burgundy">Бордовый</string>
     <string name="test_keyboard_on_home">Проверка клавиатуры на главной</string>
     <string name="test_keyboard_on_home_detail">Переносит поле проверки клавиатуры со страницы «Клавиатура» на главный экран</string>
+    <string name="japanese_predictions">Японские предсказания</string>
+    <string name="japanese_predictions_detail">В раскладке 日本語 строка подсказок предлагает слова Mozc для текста перед курсором, пока вы не печатаете; коснитесь слова, чтобы ввести его</string>
     <string name="words_open_label">Добавить в Hex</string>
     <string name="words_replacements">Замены слов</string>
     <string name="words_replacements_none">Слова, которые слышит Hex, и что писать вместо них</string>

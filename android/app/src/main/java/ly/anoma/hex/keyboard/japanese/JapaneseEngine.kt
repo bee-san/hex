@@ -16,6 +16,10 @@ internal interface JapaneseEngine {
 
     /** A typed character: a romaji letter, a kana in かな mode, a digit or a mark. */
     fun type(c: Char): Shown?
+    /** Mozc's zero-query suggestions for the text before the cursor ([precedingText]) with nothing being composed:
+     * SessionCommand.REQUEST_NWP with Context.preceding_text (google/mozc src/session/session.cc:390 and
+     * src/prediction/zero_query_decoder.cc:107). Null when Mozc gave no answer. */
+    fun predict(precedingText: String): Shown?
     /** Switches the transliteration table Mozc maps typed keys through (Request.SpecialRomanjiTable): the session's
      * SET_REQUEST again, which SessionHandler::SetRequest applies to the open session (Session::SetTable). */
     fun useTable(romanjiTable: Int)

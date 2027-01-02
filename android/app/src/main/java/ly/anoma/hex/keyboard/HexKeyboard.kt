@@ -187,6 +187,7 @@ class HexKeyboard : InputMethodService() {
             background = words,
             emoji = EmojiWords(assets, words),
             japanese = { JapaneseInput(this) },
+            hardwareKeyboard = { hardwareStrip() },
             learned = { if (preferences.learnFixes) fixes.record(it) },
             adaptiveTouch = { if (feedback.adaptiveTouch) AdaptiveTouchStore.get(this) else null },
             fastTaps = { if (feedback.fastTaps) FastTaps(feedback.fastTapsGain) { feedback.fastTapsGain = it } else null },
@@ -203,6 +204,8 @@ class HexKeyboard : InputMethodService() {
         if (key == TypingPreferences.SWIFTKEY_LAYOUT) engine.swiftKeyLayoutChanged()
         if (key == TypingPreferences.COMPACT_GERMAN) engine.compactGermanChanged()
         if (key == TypingPreferences.HUNGARIAN_QWERTY) engine.hungarianQwertyChanged()
+        // Labs › Keyboard › Japanese predictions: the 日本語 strip shows Mozc's predictions, or stops showing them.
+        if (key == TypingPreferences.JAPANESE_PREDICTIONS) engine.japanesePredictionsChanged()
         if (key == TypingPreferences.SPLIT_UNFOLDED) engine.splitChanged()
         // Labs › Keyboard › Arabic layout: turning it on or off draws العربية's keys, or the layout it falls back to.
         if (key == TypingPreferences.ARABIC_LAYOUT || key == TypingPreferences.KOREAN_LAYOUT) engine.configureTyping()

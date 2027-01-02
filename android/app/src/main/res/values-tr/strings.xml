@@ -352,6 +352,8 @@
     <string name="key_color_miku">Miku</string>
     <string name="test_keyboard_on_home">Ana sayfada klavyeyi test et</string>
     <string name="test_keyboard_on_home_detail">Klavyeyi test etme alanını Klavye sayfası yerine Ana sayfaya koyar</string>
+    <string name="japanese_predictions">Japonca tahminler</string>
+    <string name="japanese_predictions_detail">日本語 düzeninde, siz yazmıyorken öneri şeridi imleçten önceki metin için Mozc sözcükleri sunar; yazmak için birine dokunun</string>
     <!-- Hex kelime dosyaları ve Özel kelime listesinin Kelime değiştirmeleri (docs/specs/hex-words.md). -->
     <string name="words_open_label">Hex\'e ekle</string>
     <string name="words_replacements">Kelime değiştirmeleri</string>

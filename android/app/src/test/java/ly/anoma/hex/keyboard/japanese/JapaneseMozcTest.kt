@@ -238,6 +238,39 @@ class JapaneseMozcTest {
         assertEquals(17L, input(sent.last())!!.long(1))
     }
 
+    @Test fun requestingZeroQueryPredictionsSendsRequestNwpWithThePrecedingText() {
+        val sent = ArrayList<ByteArray>()
+        // The reply to REQUEST_NWP: no result, no preedit, Mozc's suggestions in all_candidate_words (Output field 14)
+        // with their ids and category (CandidateList.category = 1, PREDICTION).
+        val list = ProtoWriter().int(3, 1)
+            .message(2, ProtoWriter().int(1, 501).string(4, "おめでとうございます"))
+            .message(2, ProtoWriter().int(1, 502).string(4, "おめでとう"))
+        val reply = ProtoWriter().message(2, ProtoWriter().int(1, 7).int(3, 1).message(14, list)).toBytes()
+        val mozc = Mozc.open { command ->
+            sent += command
+            val type = input(command)?.long(1)
+            if (type == 1L || type == 17L) ProtoWriter().message(2, ProtoWriter().int(1, 7)).toBytes() else reply
+        }!!
+        sent.clear()
+        val shown = mozc.predict("あけまして")!!
+        // SessionCommand.REQUEST_NWP (27, google/mozc src/protocol/commands.proto) resets the converter and asks
+        // Suggest with Input.context (field 6): Context.preceding_text (field 1) is the text before the cursor, and
+        // Input.request_suggestion (field 14) must be true or REQUEST_NWP answers no candidates (SessionTest.
+        // RequestNWP, src/session/session_test.cc; Session::SwitchSessionCommand, src/session/session.cc:390).
+        assertEquals(1, sent.size)
+        val request = input(sent[0])!!
+        assertEquals(5L, request.long(1)) // Input.type = SEND_COMMAND
+        assertEquals(7L, request.long(2)) // Input.id = the session
+        assertEquals(27L, request.message(4)!!.long(1)) // SessionCommand.type = REQUEST_NWP
+        assertEquals("あけまして", request.message(6)!!.string(1)) // Context.preceding_text
+        assertEquals(1L, request.long(14)) // Input.request_suggestion
+        assertEquals(listOf(JapaneseEngine.Candidate(501, "おめでとうございます"),
+            JapaneseEngine.Candidate(502, "おめでとう")), shown.candidates)
+        assertEquals(CandidateCategory.Prediction, shown.category)
+        assertNull(shown.committed)
+        assertEquals("", shown.composing)
+    }
+
     private fun input(command: ByteArray): Proto? = Proto(command).message(1) // Command.input
 
     /** An Output with a committed result, a two-letter composition (as a group, as Mozc sends Preedit.Segment) and two

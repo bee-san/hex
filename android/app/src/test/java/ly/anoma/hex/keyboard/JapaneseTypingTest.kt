@@ -27,6 +27,10 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+/** Mozc's zero-query suggestions the fake engine gives ([JapaneseTypingTest.FakeEngine.zeroQuery]). */
+private val JapanesePredictionsOfFake = listOf("あけましておめでとう", "おめでとうございます",
+    "明けましておめでとう", "新年おめでとう")
+
 /** Japanese typing on the 日本語 layout: the composer's seam around Mozc, driven by a fake engine (romaji pairs become
  * kana, space steps a small candidate list), the strip's notice when Mozc can't run, the space-bar flick, Delete-undo
  * after a conversion and the paths that end a composition. */
@@ -710,6 +714,136 @@ class JapaneseTypingTest {
         assertEquals("type k", h.engineUnderTest.calls.last())
     }
 
+    // Labs › Keyboard › Japanese predictions: Mozc's zero-query suggestions in the strip while nothing is composed.
+
+    @Test fun japanesePredictionsShowWhenTheFieldOpensAndAgainAfterACommit() {
+        val h = Harness(initial = "あけまして", predictions = true)
+        // The field opens with text before the cursor: Mozc is asked for its predictions for that text
+        // (SessionCommand.REQUEST_NWP with Context.preceding_text), and the strip shows the first three.
+        assertEquals(listOf("predict あけまして"), h.engineUnderTest.calls)
+        assertEquals(listOf("おめでとうございます", "あけましておめでとう", "明けましておめでとう"), h.shownWords())
+        assertEquals(listOf(902, 901, 903), h.slots.filterNotNull().map { it.id })
+        assertEquals(Suggestion.SLOTS, h.slots.size)
+        assertEquals(-1, h.editor.composingStart)
+        // A letter starts a composition: Mozc's candidates for it replace the predictions, as before, and no
+        // prediction is asked for while something is being written.
+        h.type("ka")
+        assertEquals("あけましてか", h.editor.text.toString())
+        assertEquals(listOf("日", "火"), h.shownWords())
+        assertEquals(1, h.engineUnderTest.calls.count { it.startsWith("predict") })
+        // Enter commits it: Mozc is asked again, for the text now before the cursor, and the strip predicts again.
+        h.engine.enter()
+        assertEquals("あけましてか", h.editor.text.toString())
+        assertEquals("predict あけましてか", h.engineUnderTest.calls.last())
+        assertEquals(listOf("おめでとうございます", "あけましておめでとう", "明けましておめでとう"), h.shownWords())
+        // A candidate picked after Space commits too, and the predictions are refreshed for the longer text.
+        h.type("ki")
+        h.engine.space()
+        h.engine.pickSuggestion("木")
+        assertEquals("あけましてか木", h.editor.text.toString())
+        assertEquals("predict あけましてか木", h.engineUnderTest.calls.last())
+        assertEquals(listOf(902, 901, 903), h.slots.filterNotNull().map { it.id })
+    }
+
+    @Test fun aTapOnAPredictionTypesItsIdWithNoSpaceAfterItAndDeleteIsPlain() {
+        val h = Harness(initial = "あけまして", predictions = true)
+        assertEquals(listOf(902, 901, 903), h.slots.filterNotNull().map { it.id })
+        h.engine.pickSuggestion("おめでとうございます", 902)
+        // Mozc's id for that prediction goes back as SUBMIT_CANDIDATE, and nothing follows the word.
+        assertEquals("pick 902", h.engineUnderTest.calls[h.engineUnderTest.calls.size - 2])
+        assertEquals("あけましておめでとうございます", h.editor.text.toString())
+        assertEquals(-1, h.editor.composingStart)
+        // Mozc is asked again for the text now before the cursor.
+        assertEquals("predict あけましておめでとうございます", h.engineUnderTest.calls.last())
+        assertEquals(listOf(902, 901, 903), h.slots.filterNotNull().map { it.id })
+        // Delete after a prediction is an ordinary Delete: no UNDO of a conversion, one character gone, strip clear.
+        h.engine.delete()
+        assertEquals("あけましておめでとうございま", h.editor.text.toString())
+        assertTrue(h.engineUnderTest.calls.none { it == "undo" || it.startsWith("undo ") })
+        assertTrue(h.shownWords().isEmpty())
+    }
+
+    @Test fun aLetterReplacesThePredictionsWithTheCompositionsCandidates() {
+        val h = Harness(initial = "あけまして", predictions = true)
+        assertEquals(listOf("おめでとうございます", "あけましておめでとう", "明けましておめでとう"), h.shownWords())
+        h.type("ka")
+        assertEquals(listOf("日", "火"), h.shownWords())
+        assertTrue(h.slots.filterNotNull().all { it.id in listOf(1, 2) })
+        assertEquals(1, h.engineUnderTest.calls.count { it.startsWith("predict") })
+    }
+
+    @Test fun withTheLabOffNoPredictionIsAskedAndTheStripStaysAsItWas() {
+        assertFalse(TypingPreferences(MemoryPrefs()).japanesePredictions)
+        val composer = FakeComposer(FakeEngine())
+        val h = Harness(initial = "あけまして", composer = composer)
+        // Opening the field asks Mozc nothing (it has not even started) and the strip is empty, as before.
+        assertTrue(h.engineUnderTest.calls.isEmpty())
+        assertEquals(0, composer.opened)
+        assertTrue(h.shownWords().isEmpty())
+        // A commit asks nothing either and shows nothing.
+        h.type("ka")
+        h.engine.enter()
+        assertEquals("あけましてか", h.editor.text.toString())
+        assertTrue(h.engineUnderTest.calls.none { it.startsWith("predict") })
+        assertTrue(h.shownWords().isEmpty())
+    }
+
+    @Test fun aPasswordFieldGetsNoPredictions() {
+        val h = Harness(initial = "secret", secure = true, predictions = true)
+        assertTrue(h.engineUnderTest.calls.none { it.startsWith("predict") })
+        assertEquals(0, h.opened)
+        assertTrue(h.shownWords().isEmpty())
+    }
+
+    @Test fun predictionsStayOffInEmailUrlTerminalNumberFieldsTheSymbolPageAndTheHardwareStrip() {
+        // Email, URL, terminal and number fields never ask Mozc.
+        val email = Harness(initial = "a@b.c", predictions = true,
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
+        val url = Harness(initial = "example.com", predictions = true,
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
+        val terminal = Harness(initial = "ls", predictions = true, inputType = InputType.TYPE_NULL)
+        val number = Harness(predictions = true, inputType = InputType.TYPE_CLASS_NUMBER)
+        for (h in listOf(email, url, terminal, number)) {
+            assertTrue(h.engineUnderTest.calls.none { it.startsWith("predict") })
+            assertTrue(h.shownWords().isEmpty())
+        }
+        // The hardware keyboard's strip has no keys to type 日本語 on: none there either.
+        val hardware = Harness(initial = "あけまして", predictions = true, hardware = true)
+        assertTrue(hardware.engineUnderTest.calls.none { it.startsWith("predict") })
+        assertTrue(hardware.shownWords().isEmpty())
+        // The ?123 page clears them, and coming back to the letters asks for none.
+        val h = Harness(initial = "あけまして", predictions = true)
+        assertEquals(3, h.shownWords().size)
+        h.engine.mode()
+        assertTrue(h.shownWords().isEmpty())
+        h.engine.letters()
+        assertTrue(h.shownWords().isEmpty())
+        assertTrue(h.engineUnderTest.calls.none { it.startsWith("predict") && it != "predict あけまして" })
+    }
+
+    @Test fun englishSuggestionsAndJapanesePredictionsNeverMix() {
+        val englishDecoder = lazy { SpatialDecoder(TypingModel.file(File("src/main/assets/typing/en.hextm"), "en")) }
+        fun englishTurn() = Harness(layout = Spoken.English, decoder = { englishDecoder.value }, predictions = true,
+            typing = "en").also { it.type("hel") }
+        val before = englishTurn()
+        val english = before.shownWords()
+        assertTrue(english.isNotEmpty())
+        assertTrue(before.slots.filterNotNull().all { it.id == null })
+        assertTrue(english.none { it in JapanesePredictionsOfFake })
+        assertTrue(before.engineUnderTest.calls.none { it.startsWith("predict") })
+        // A Japanese turn: Mozc's predictions, each with its id, and no English word among them.
+        val japanese = Harness(initial = "私は", predictions = true)
+        assertEquals(listOf("おめでとうございます", "あけましておめでとう", "明けましておめでとう"), japanese.shownWords())
+        assertTrue(japanese.slots.filterNotNull().all { it.id != null })
+        assertTrue(japanese.shownWords().none { it in english })
+        // English again after it: the model's own suggestions, with no Mozc id and nothing from 日本語.
+        val after = englishTurn()
+        assertTrue(after.shownWords().isNotEmpty())
+        assertTrue(after.slots.filterNotNull().all { it.id == null })
+        assertTrue(after.shownWords().none { it in JapanesePredictionsOfFake })
+        assertTrue(after.engineUnderTest.calls.none { it.startsWith("predict") })
+    }
+
     private class Harness(
         initial: String = "",
         var layout: Spoken = Spoken.Japanese,
@@ -719,8 +853,12 @@ class JapaneseTypingTest {
         decoder: ((String) -> ly.anoma.hex.typing.SpatialDecoder)? = null,
         val log: MutableList<String> = ArrayList(),
         composer: FakeComposer? = null,
+        predictions: Boolean = false,
+        inputType: Int? = null,
+        hardware: Boolean = false,
+        typing: String? = null,
     ) {
-        val preferences = TypingPreferences(prefs)
+        val preferences = TypingPreferences(prefs).also { it.japanesePredictions = predictions }
         val fake: FakeComposer = composer ?: FakeComposer(FakeEngine(log))
         var now = 1_000L
         val engineUnderTest: FakeEngine get() = fake.engine!!
@@ -733,11 +871,12 @@ class JapaneseTypingTest {
             target = editor,
             feedback = preferences,
             layoutLanguage = { layout },
-            typingLanguage = { null },
+            typingLanguage = { typing },
             loadDecoder = decoder ?: { error("Japanese has no typing model") },
             clock = { now },
             main = null,
             japanese = { JapaneseInput(fake, clock = { now }) },
+            hardwareKeyboard = { hardware },
         ).also {
             it.surface = object : KeyboardSurface {
                 override fun showPage(page: KeyboardPage) { this@Harness.page = page }
@@ -749,13 +888,15 @@ class JapaneseTypingTest {
             it.startInput(EditorInfo().apply {
                 val flags = (if (secure) InputType.TYPE_TEXT_VARIATION_PASSWORD else 0) or
                     (if (multiline) InputType.TYPE_TEXT_FLAG_MULTI_LINE else 0)
-                inputType = InputType.TYPE_CLASS_TEXT or flags or
-                    (if (!secure && !multiline) InputType.TYPE_TEXT_FLAG_CAP_SENTENCES else 0)
+                this.inputType = inputType ?: (InputType.TYPE_CLASS_TEXT or flags or
+                    (if (!secure && !multiline) InputType.TYPE_TEXT_FLAG_CAP_SENTENCES else 0))
                 initialSelStart = initial.length
                 initialSelEnd = initial.length
             })
             it.configureTyping()
         }
+        /** How many times the composer was opened ([FakeComposer.open]). */
+        val opened get() = fake.opened
         private val grid = KeyGrid(mapOf('k' to KeyPoint(20.0, 28.0), 'a' to KeyPoint(30.0, 28.0)), 40.0, 56.0)
 
         fun type(letters: String) { for (c in letters) engine.letter(c.toString(), 0.0, 0.0, grid) }
@@ -783,6 +924,11 @@ class JapaneseTypingTest {
         private val pairs = mapOf("ka" to "か", "ki" to "き", "ji" to "じ", "ni" to "に", "ho" to "ほ", "go" to "ご")
         private val words = mapOf("か" to listOf("火", "日"), "き" to listOf("木", "気"),
             "にほんご" to listOf("日本語", "二本語", "日本後"), "123" to listOf("１２３", "百二十三"))
+        /** Mozc's zero-query suggestions for the text before the cursor ([predict]): four of them, so the strip shows
+         * the first [Suggestion.SLOTS] and drops the rest, each with its own id. */
+        val zeroQuery = listOf(
+            JapaneseEngine.Candidate(901, "あけましておめでとう"), JapaneseEngine.Candidate(902, "おめでとうございます"),
+            JapaneseEngine.Candidate(903, "明けましておめでとう"), JapaneseEngine.Candidate(904, "新年おめでとう"))
         // Wide mode: 40 candidates for か, 日本 twice with its own id each ([0] also annotated カタカナ), and Mozc's
         // category PREDICTION before a conversion and CONVERSION once Space stepped into the list.
         private val wideList: List<JapaneseEngine.Candidate> = (0 until 40).map { i ->
@@ -832,6 +978,14 @@ class JapaneseTypingTest {
 
         override fun useTable(romanjiTable: Int) { record("useTable $romanjiTable") }
 
+        /** SessionCommand.REQUEST_NWP: Mozc's suggestions for [precedingText] as the text before the cursor, or none
+         * when there is no text before it (the zero-query dictionary needs a key). */
+        override fun predict(precedingText: String): JapaneseEngine.Shown? {
+            record("predict $precedingText")
+            if (precedingText.isEmpty()) return null
+            return JapaneseEngine.Shown(null, "", 0, zeroQuery, true, category = CandidateCategory.Prediction)
+        }
+
         override fun space(): JapaneseEngine.Shown {
             record("space")
             if (composed.isEmpty()) return state()
@@ -861,6 +1015,7 @@ class JapaneseTypingTest {
 
         override fun pick(id: Int): JapaneseEngine.Shown {
             record("pick $id")
+            zeroQuery.lastOrNull { it.id == id }?.let { return commit(it.text) }
             return commit(list().firstOrNull { it.id == id }?.text ?: composed)
         }
 

@@ -28,6 +28,11 @@ internal class TypingPreferences(private val prefs: SharedPreferences) {
     var japaneseInput: JapaneseInputMode
         get() = JapaneseInputMode.of(prefs.getString(JAPANESE_INPUT, null))
         set(value) { prefs.edit().putString(JAPANESE_INPUT, value.name).apply() }
+    /** Labs › Keyboard › Japanese predictions: Mozc's zero-query suggestions (予測変換) in the strip on the 日本語
+     * layout while nothing is being written in a plain text field. Off by default. */
+    var japanesePredictions: Boolean
+        get() = prefs.getBoolean(JAPANESE_PREDICTIONS, false)
+        set(value) { prefs.edit().putBoolean(JAPANESE_PREDICTIONS, value).apply() }
     /** Settings › Keyboard › Auto-capitalisation: shift comes on where the field asks for a capital. On by default. */
     var autoCapitalize: Boolean
         get() = prefs.getBoolean("autoCapitalize", true)
@@ -490,5 +495,6 @@ internal class TypingPreferences(private val prefs: SharedPreferences) {
         const val HARDWARE_SHORTCUT_HOLD = "hardwareShortcutHold"
         const val TEST_KEYBOARD_ON_HOME = "testKeyboardOnHome"
         const val JAPANESE_INPUT = "japaneseInputMode"
+        const val JAPANESE_PREDICTIONS = "japanesePredictions"
     }
 }

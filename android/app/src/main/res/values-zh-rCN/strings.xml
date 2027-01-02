@@ -347,6 +347,8 @@
     <string name="key_color_miku">Miku</string>
     <string name="test_keyboard_on_home">在主页测试键盘</string>
     <string name="test_keyboard_on_home_detail">将“测试键盘”输入框从键盘页面移到主页</string>
+    <string name="japanese_predictions">日语预测</string>
+    <string name="japanese_predictions_detail">在 日本語 布局下，未输入时候选栏会为光标前的文字提供 Mozc 的预测词；点按即可输入</string>
     <!-- Hex 词汇文件与自定词汇的“词语替换”（docs/specs/hex-words.md）。 -->
     <string name="words_open_label">添加到 Hex</string>
     <string name="words_replacements">词语替换</string>
