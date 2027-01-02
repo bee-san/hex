@@ -60,13 +60,18 @@ internal data class KeyboardPage(
     val japaneseMode: JapaneseInputMode = JapaneseInputMode.Romaji,
 ) {
     /** Which letters the keys draw and hold: [KeyboardLetters.COMPACT_GERMAN] for German with Compact German layout
-     * on, [KeyboardLetters.HUNGARIAN_QWERTY] for Hungarian with Hungarian QWERTY layout on, else the layout's own code. */
+     * on, [KeyboardLetters.HUNGARIAN_QWERTY] for Hungarian with Hungarian QWERTY layout on, else the layout's own code.
+     * 日本語 12キー draws the flick board's own keys (JapaneseTwelveKey.rows) and keeps 日本語's pages and marks. */
     val letterLayout: String get() = when {
         compactGerman && language.layoutCode == "de" -> KeyboardLetters.COMPACT_GERMAN
         hungarianQwerty && language.layoutCode == "hu" -> KeyboardLetters.HUNGARIAN_QWERTY
+        twelveKey -> Spoken.Japanese.layoutCode
         else -> language.layoutCode
     }
 
+    /** The lines of letter keys the pages draw, and the digit lines of the symbol pages. 日本語 12キー's letters page
+     * draws [ly.anoma.hex.keyboard.japanese.JapaneseTwelveKey.rows] instead of [lines]: its lines are 日本語's QWERTY
+     * ones, which its pages share. */
     val lines: List<String> get() = when {
         !symbols -> KeyboardLetters.rows(letterLayout)
         swiftKey && more -> KeyboardLetters.swiftKeySymbols(currency)
@@ -114,12 +119,22 @@ internal data class KeyboardPage(
      * ローマ字/かな input-mode key sit. */
     val japaneseLetters: Boolean get() = language == Spoken.Japanese && !symbols && !swiftKey
 
-    /** The 変換 key on the bottom row: 日本語's letters page, beside the space bar. It converts or steps to the next
-     * candidate while composing and types nothing otherwise. */
-    val henkan: Boolean get() = japaneseLetters
+    /** Labs › Keyboard › Japanese 12-key layout: 日本語 12キー, Gboard's 12 キー flick board. Its letters page draws the
+     * board's 12 keys ([ly.anoma.hex.keyboard.japanese.JapaneseTwelveKey.rows]) in place of letter rows, with no
+     * shift key, no typing model, no swipe typing and no Labs number row; its ?123 and =< pages, its 、 and 。 and
+     * its digits are 日本語's ([letterLayout]). */
+    val twelveKey: Boolean get() = language == Spoken.JapaneseTwelve
 
-    /** The ten digits above the letter rows while the number row shows; ?123 and the pads keep their own. */
-    val digits: String? get() = if (numberRow && !symbols && pad == null) digitSet else null
+    /** Whether the flick board is the page (not its symbol pages and not a number or phone pad). */
+    val twelveKeyLetters: Boolean get() = twelveKey && !symbols && pad == null
+
+    /** The 変換 key on the bottom row: 日本語's letters page, beside the space bar, and 日本語 12キー's. It converts or
+     * steps to the next candidate while composing and types nothing otherwise. */
+    val henkan: Boolean get() = japaneseLetters || twelveKeyLetters
+
+    /** The ten digits above the letter rows while the number row shows; ?123 and the pads keep their own. 日本語 12キー
+     * has no number row: its ?123 page draws the digits. */
+    val digits: String? get() = if (numberRow && !symbols && pad == null && !twelveKey) digitSet else null
 
     /** Row 1's digit corner hint, or none while the number row already shows the digit, and none on Arabic's
      * letters: Arabic's row-1 keys hold their hamza seats and forms first, as Apple's Arabic keyboard's do. */
@@ -203,6 +218,15 @@ internal object KeyboardMetrics {
     const val JAPANESE_HENKAN = 1.25f
     const val JAPANESE_ENTER = 1.25f
     const val SPACE_WITH_INPUT_MODE = 10f - INPUT_MODE - JAPANESE_MODE - COMMA - EMOJI - JAPANESE_HENKAN - PERIOD - JAPANESE_ENTER
+    /** 日本語 12キー's bottom row (Labs › Keyboard › Japanese 12-key layout), in tenths: ?123, emoji, space, 変換, delete
+     * and enter. The board draws its own 、。 key, so the row has no comma or period, and delete comes to it from the
+     * letter rows, where every other layout puts it. */
+    const val TWELVE_MODE = 1.25f
+    const val TWELVE_EMOJI = 1f
+    const val TWELVE_HENKAN = 1.25f
+    const val TWELVE_DELETE = 1.5f
+    const val TWELVE_ENTER = 1.5f
+    const val TWELVE_SPACE = 10f - TWELVE_MODE - TWELVE_EMOJI - TWELVE_HENKAN - TWELVE_DELETE - TWELVE_ENTER
     /** The emoji grid's cell, as Gboard's (a 45 dp row pitch, nine across in portrait). */
     const val EMOJI_CELL = 45f
     const val EMOJI_CELL_LANDSCAPE = 38f

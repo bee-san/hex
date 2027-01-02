@@ -68,6 +68,7 @@ import ly.anoma.hex.typing.AdaptiveTouchStore
 import ly.anoma.hex.typing.FastTaps
 import ly.anoma.hex.typing.ImportedWords
 import ly.anoma.hex.keyboard.japanese.JapaneseInput
+import ly.anoma.hex.keyboard.japanese.FlickedPin
 import ly.anoma.hex.keyboard.japanese.flipped
 import ly.anoma.hex.words.WordsStore
 import ly.anoma.hex.typing.PersonalDictionary
@@ -149,12 +150,16 @@ class HexKeyboard : InputMethodService() {
     /** The layout the keys draw: the pinned one, unless it is a Labs layout (العربية, 한국어) whose switch is off
      * (it stays pinned, so turning the lab back on restores it), else the dictation language's own, else English's. */
     /** A flick along the space bar: Japanese from any other language, English from Japanese. Both the keys and dictation
-     * switch, and the keys follow dictation again rather than a layout pinned in Keyboard settings. */
+     * switch, and the keys follow dictation again rather than a layout pinned in Keyboard settings. A pin to 日本語 12キー
+     * (Labs › Keyboard › Japanese 12-key layout) is kept for the flick back, which lands on that board again. */
     internal fun flipLanguage() {
         engine.settleJapanese()
+        val pinned = feedback.pinnedLayout
         val next = flipped(layoutLanguage)
-        feedback.layout = null; preferences.language = next; nextEnglish = null
+        feedback.layout = flickPin.after(pinned, next); preferences.language = next; nextEnglish = null
     }
+    /** The pin the last flick kept, so a flick away from 日本語 12キー comes back to it ([FlickedPin]). */
+    private val flickPin = FlickedPin()
     internal val layoutLanguage get() = feedback.pinnedLayout ?: preferences.spoken.layout ?: Spoken.English
     /** The keys' typing model, or none when the layout is only English's stand-in for a dictation language
      * without one: English keys and accents, but no English next words or autocorrections for its text. A pinned
@@ -207,8 +212,10 @@ class HexKeyboard : InputMethodService() {
         // Labs › Keyboard › Japanese predictions: the 日本語 strip shows Mozc's predictions, or stops showing them.
         if (key == TypingPreferences.JAPANESE_PREDICTIONS) engine.japanesePredictionsChanged()
         if (key == TypingPreferences.SPLIT_UNFOLDED) engine.splitChanged()
-        // Labs › Keyboard › Arabic layout: turning it on or off draws العربية's keys, or the layout it falls back to.
-        if (key == TypingPreferences.ARABIC_LAYOUT || key == TypingPreferences.KOREAN_LAYOUT) engine.configureTyping()
+        // Labs › Keyboard › Arabic, Korean and Japanese 12-key layouts: turning one on or off draws its keys, or the
+        // layout it falls back to.
+        if (key == TypingPreferences.ARABIC_LAYOUT || key == TypingPreferences.KOREAN_LAYOUT ||
+            key == TypingPreferences.JAPANESE_TWELVE_KEY) engine.configureTyping()
         if (key == TypingPreferences.LOCAL_CURRENCY) engine.localCurrencyChanged()
         if (key == TypingPreferences.EMOJI_SUGGESTIONS) engine.emojiSuggestionsChanged()
         if (key == TypingPreferences.KEYBOARD_TOOLS) { engine.keyboardToolsChanged(); watchClipboard() }

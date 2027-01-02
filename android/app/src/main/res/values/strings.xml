@@ -416,6 +416,9 @@
     <!-- Labs › Keyboard › Japanese predictions: Mozc's zero-query suggestions (予測変換) in the strip on 日本語. -->
     <string name="japanese_predictions">Japanese predictions</string>
     <string name="japanese_predictions_detail">On the 日本語 layout, the strip offers Mozc\'s words for the text before the cursor while you aren\'t typing; tap one to type it</string>
+    <!-- Labs › Keyboard › Japanese 12-key layout: Gboard's 12 キー flick board joins Keyboard › Keyboard layout as 日本語 12キー. -->
+    <string name="japanese_twelve_key">Japanese 12-key layout</string>
+    <string name="japanese_twelve_key_detail">Adds 日本語 12キー to Keyboard › Keyboard layout, Gboard\'s 12 キー flick board: tap a key for its first kana or flick it for the rest, 大⇔小 for ゛ ゜ and small kana; words convert through Mozc as on 日本語</string>
     <!-- Hex words files and Custom vocabulary's Word replacements (docs/specs/hex-words.md). -->
     <string name="words_open_label">Add to Hex</string>
     <string name="words_replacements">Word replacements</string>

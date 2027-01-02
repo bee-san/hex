@@ -12,7 +12,8 @@ import ly.anoma.hex.typing.Suggestion
  * takes back what was typed into it. Delete right after a conversion commits puts the hiragana composition back. A
  * hold on 変換 cancels the composition. Digits and the marks Mozc takes join the composition (123 offers １２３ and
  * 百二十三); [convert] runs Mozc's F6 to F10 conversions; marks and digits Mozc doesn't take type the composition
- * first. [mode] switches the letter keys between romaji and the JIS kana at their positions ([JapaneseInputMode]).
+ * first. [mode] switches the letter keys between romaji and the JIS kana at their positions ([JapaneseInputMode]); the
+ * 日本語 12キー flick board ([flick]) sends its keys' codes through Mozc's FLICK_TO_HIRAGANA table instead.
  * With Labs › Keyboard › Japanese predictions on, [predict] asks Mozc for its zero-query suggestions for the text
  * before the cursor (SessionCommand.REQUEST_NWP), which [pickPrediction] types by id with no space after. */
 internal class JapaneseInput(
@@ -30,8 +31,20 @@ internal class JapaneseInput(
         set(value) {
             if (value == field) return
             field = value
-            engine?.useTable(value.romanjiTable)
+            engine?.useTable(table)
         }
+    /** Whether the 日本語 12キー flick board is typing (Labs › Keyboard › Japanese 12-key layout): its keys send Mozc
+     * the key codes of its FLICK_TO_HIRAGANA table ([JapaneseTwelveKey.CODES]) as typed keys, so the ローマ字/かな
+     * mode's alphabets aren't applied and Mozc is asked for [JapaneseTwelveKey.TABLE]. On an open session the table
+     * switches straight away (SET_REQUEST), as the mode key's does. */
+    var flick: Boolean = false
+        set(value) {
+            if (value == field) return
+            field = value
+            engine?.useTable(table)
+        }
+    /** The transliteration table Mozc is asked for: the flick board's while it is up, else the input mode's. */
+    private val table get() = if (flick) JapaneseTwelveKey.TABLE else mode.romanjiTable
     private var candidates: List<JapaneseEngine.Candidate> = emptyList()
     private var focused = 0
     private var category: CandidateCategory? = null
@@ -76,8 +89,9 @@ internal class JapaneseInput(
             tried = true
             val opened = composer.open()
             engine = opened
-            // A session starts on Mozc's romaji table (Mozc.open); かな asks for its 50-key kana table at once.
-            if (opened != null && mode != JapaneseInputMode.Romaji) opened.useTable(mode.romanjiTable)
+            // A session starts on Mozc's romaji table (Mozc.open); かな asks for its 50-key kana table at once, and
+            // the 12-key board for its flick table.
+            if (opened != null && table != JapaneseInputMode.Romaji.romanjiTable) opened.useTable(table)
         }
         // The first key says so when Mozc can't start, or runs without its dictionary: once, not on every key.
         if (!announced && (engine == null || composer.problem != null)) {
@@ -99,17 +113,19 @@ internal class JapaneseInput(
      * 百二十三, and 3じ composes); the marks Mozc's QWERTY_MOBILE_TO_HIRAGANA table takes (google/mozc
      * src/data/preedit/qwerty_mobile-hiragana.tsv: ASCII , - .) and the raw marks ! ? ~ go to Mozc as typed. In かな
      * mode each letter goes as the kana at its JIS position ([JapaneseInputMode.key]) and Mozc's 50keys-hiragana
-     * table composes it. Any other character is not Mozc's: the composition is typed as it stands and the character
-     * follows. Where the composer isn't used (a password field, or Mozc can't start) every key, digits included,
-     * types as tapped. */
+     * table composes it. While [flick] (the 12-key board), each code of [JapaneseTwelveKey] goes to Mozc as it is
+     * and its FLICK_TO_HIRAGANA table reads it. Any other character is not Mozc's: the composition is typed as it
+     * stands and the character follows. Where the composer isn't used (a password field, or Mozc can't start) every
+     * key, digits included, types as tapped. */
     fun type(text: String, target: KeyboardTextTarget): Boolean {
         undo.clear()
         val c = text.singleOrNull()
         if (c == null || !accepts(c)) { finish(target); return false }
         val m = session() ?: return false
-        return show(m.type(mode.key(c)), target)
+        return show(m.type(if (flick) c else mode.key(c)), target)
     }
-    private fun accepts(c: Char) = c in 'a'..'z' || c in 'A'..'Z' || c in '0'..'9' || c in "-,.!?~" ||
+    private fun accepts(c: Char) = if (flick) c in JapaneseTwelveKey.CODES else
+        c in 'a'..'z' || c in 'A'..'Z' || c in '0'..'9' || c in "-,.!?~" ||
         (mode == JapaneseInputMode.Kana && (c in '\u3041'..'\u3096' || c == 'ー' || c == '゛' || c == '゜'))
 
     /** A conversion of the composition by Mozc's F6 to F10 keys; false when nothing is being written. */

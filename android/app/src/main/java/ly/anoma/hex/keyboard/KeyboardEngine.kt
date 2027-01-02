@@ -197,13 +197,16 @@ internal class KeyboardEngine(
     }
 
     /** The word a physical keyboard was composing is done: the editor keeps it as text, never as a stale region. */
-    /** The Japanese composer, when the 日本語 layout's letters are up in an ordinary text field. */
+    /** The Japanese composer, when the 日本語 or 日本語 12キー layout's letters are up in an ordinary text field. */
     private fun japaneseTyping(): JapaneseInput? =
-        japaneseInput?.takeIf { layoutLanguage() == Spoken.Japanese && !symbols && !secure && !keyEventEditor && pad == null }
+        japaneseInput?.takeIf { japaneseLayout(layoutLanguage()) && !symbols && !secure && !keyEventEditor && pad == null }
 
-    /** Whether Labs › Keyboard › Japanese predictions may show: the lab on, the 日本語 layout's letters up in a plain
-     * text field (not a password, PIN, email, URL or terminal field, a symbol page, a pad or the hardware keyboard's
-     * strip). */
+    /** Whether the layout types Japanese through Mozc: 日本語's romaji keys and 日本語 12キー's flick board. */
+    private fun japaneseLayout(language: Spoken) = language == Spoken.Japanese || language == Spoken.JapaneseTwelve
+
+    /** Whether Labs › Keyboard › Japanese predictions may show: the lab on, the 日本語 or 日本語 12キー layout's letters up
+     * in a plain text field (not a password, PIN, email, URL or terminal field, a symbol page, a pad or the hardware
+     * keyboard's strip). */
     private fun japanesePredictionsHere(): Boolean =
         feedback.japanesePredictions && japaneseTyping() != null && wordField && !exactField && !hardwareKeyboard()
 
@@ -572,7 +575,11 @@ internal class KeyboardEngine(
         if (force || was != shift.uppercase) showPlane()
     }
     private fun showPlane() {
-        if (layoutLanguage() == Spoken.Japanese) japaneseInput?.warm()
+        val layout = layoutLanguage()
+        if (japaneseLayout(layout)) japaneseInput?.warm()
+        // 日本語 12キー (Labs › Keyboard › Japanese 12-key layout) sends Mozc's flick key codes, read through its
+        // FLICK_TO_HIRAGANA table; 日本語's romaji and kana keys keep the input mode's.
+        japaneseInput?.flick = layout == Spoken.JapaneseTwelve
         // A number, phone or date pad never draws a currency, so it never reads the phone's. The letters
         // page reads it for d's held symbol, as the ?123 page does for its $.
         surface?.showPage(KeyboardPage(layoutLanguage(), symbols, more, shift.uppercase, shift.locked, EnterKey.from(editor),
@@ -1171,7 +1178,7 @@ internal class KeyboardEngine(
                 return
             }
             sameAnchor(pickedAnchor, b) -> { clearSpaces(); spaceAnchor = b; spaceAt = now; showPredictions(b); return }
-            (word != null || (wordField && literalLayout)) && !exactField && layoutLanguage() != Spoken.Japanese &&
+            (word != null || (wordField && literalLayout)) && !exactField && !japaneseLayout(layoutLanguage()) &&
                 sameAnchor(spaceAnchor, b) && now - spaceAt <= SpaceRules.DOUBLE_SPACE_MS && SpaceRules.periodFits(b) -> {
                 clearSpaces()
                 if (replace(" ", ". ")) { resetTyping(); showPredictions(advanceBefore(b, 1, ". ")); inputDone(); return }
