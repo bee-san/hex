@@ -46,6 +46,10 @@ class InsertionTest {
         assertEquals("好的", insertion("好的", '，', '！'))
         assertEquals("「好的」", insertion("「好的」", 'a', 'b'))
         assertEquals("ありがとう", insertion("ありがとう", '日', null))
+        // Japanese punctuation keeps its own spacing too: no space beside 、 。 「 」.
+        assertEquals("はい、そうです", insertion("はい、そうです", '。', null))
+        assertEquals("はい", insertion("はい", '「', '」'))
+        assertEquals("次", insertion("次", '、', null))
         // A Latin word or number beside Chinese keeps its space, as on desktop.
         assertEquals(" iPhone", insertion("iPhone", '用', null))
         assertEquals(" 发邮件 ", insertion("发邮件", 'e', 'a'))
