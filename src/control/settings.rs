@@ -104,7 +104,7 @@ const OWN_COMMAND: &[&str] = &["vocabulary"];
 /// active layout, and the rules recording one in Settings applies.
 pub struct ShortcutRules {
     pub key_named: fn(&str) -> Result<HotkeyKey, String>,
-    pub rule: fn(HotkeySlot, &HotkeyBinding) -> Result<(), String>,
+    pub rule: fn(&AppSettings, HotkeySlot, &HotkeyBinding) -> Result<(), String>,
 }
 
 /// Something the host does beyond saving `settings.json`.
@@ -242,6 +242,12 @@ fn unknown(name: &str) -> ControlError {
         return ControlError::new(
             "unknown-setting",
             "Auto-close screenshot cards moved into Capture: turn on Capture with `hex settings set labs.capture true` or `hex labs on capture`, and set `screenshots.auto_close`.",
+        );
+    }
+    if name == "labs.screenshot_copy_closes" {
+        return ControlError::new(
+            "unknown-setting",
+            "Close editor after copy moved into Capture: turn on Capture with `hex settings set labs.capture true` or `hex labs on capture`, and set `screenshots.copy_closes`.",
         );
     }
     if name == "labs.unified_capture" {
@@ -1218,7 +1224,7 @@ mod tests {
                 }),
                 _ => Err("Unsupported key".into()),
             },
-            rule: |_, _| Ok(()),
+            rule: |_, _, _| Ok(()),
         }
     }
 
@@ -1431,6 +1437,7 @@ mod tests {
 
         for (name, accepted, refused) in [
             ("screenshots.jpeg_quality", ["1", "100"], ["0", "101"]),
+            ("screenshots.redaction_strength", ["1", "100"], ["0", "101"]),
             ("screenshots.window_padding", ["0", "128"], ["129", "-1"]),
         ] {
             for raw in accepted {
@@ -1514,6 +1521,7 @@ mod tests {
                 "screenshots.image_1x",
                 "screenshots.text_hotkey",
                 "screenshots.confirm_delete",
+                "screenshots.copy_closes",
                 "screenshots.hotkey",
             ] {
                 assert!(unavailable(name).is_none(), "{name}");
@@ -1560,6 +1568,7 @@ mod tests {
             ("screenshots.copy_file", "off", false),
             ("screenshots.quick_access", "off", false),
             ("screenshots.confirm_delete", "on", true),
+            ("screenshots.copy_closes", "off", false),
             ("screenshots.record_quick_access", "off", false),
             ("screenshots.record_copy_file", "on", true),
             ("screenshots.record_open_editor", "on", true),
@@ -1735,6 +1744,7 @@ mod tests {
                 "screenshots.copy_file",
                 "screenshots.quick_access",
                 "screenshots.confirm_delete",
+                "screenshots.copy_closes",
                 "screenshots.destination",
                 "screenshots.record_save_file",
                 "screenshots.record_quick_access",
@@ -2127,6 +2137,7 @@ mod tests {
             ("labs.screenshots", "labs.capture"),
             ("labs.screen_recording", "labs.capture"),
             ("labs.screenshot_auto_close", "screenshots.auto_close"),
+            ("labs.screenshot_copy_closes", "screenshots.copy_closes"),
             ("labs.unified_capture", "labs.capture"),
         ] {
             let error = get(&settings, key).unwrap_err();
@@ -2376,7 +2387,7 @@ mod tests {
     fn caps_lock_alone_needs_no_lab_on_windows_but_navigation_still_does() {
         let rules = ShortcutRules {
             key_named: |name| Ok(HotkeyKey::named(name)),
-            rule: |_, _| Ok(()),
+            rule: |_, _, _| Ok(()),
         };
         let settings = AppSettings::default();
         assert!(!settings.labs.standalone_special_keys);
@@ -2652,7 +2663,7 @@ mod tests {
         assert_eq!(change.settings.paste_last_hotkey, None);
         let refuse = ShortcutRules {
             key_named: rules.key_named,
-            rule: |_, _| Err("Modifier-only shortcuts aren't supported here".into()),
+            rule: |_, _, _| Err("Modifier-only shortcuts aren't supported here".into()),
         };
         assert_eq!(
             apply(&settings, "dictation_hotkey", "control+shift", &refuse)
@@ -2750,7 +2761,7 @@ mod tests {
         // The OS's own rule for a recorded shortcut applies to a row too.
         let refuse = ShortcutRules {
             key_named: rules.key_named,
-            rule: |_, _| Err("Modifier-only shortcuts aren't supported here".into()),
+            rule: |_, _, _| Err("Modifier-only shortcuts aren't supported here".into()),
         };
         assert_eq!(
             apply(

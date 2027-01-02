@@ -459,8 +459,9 @@ const STREAMING_ENGLISH_MIGRATION: &str = "streaming-english-model";
 /// Annotate became a default feature: on for everyone once.
 #[cfg(hex_capture)]
 const ANNOTATE_DEFAULT_MIGRATION: &str = "annotate-on-by-default";
-/// Screenshots' still timer used to default to 0 (Off). On macOS it now
-/// defaults to 2 seconds; the old automatic 0 becomes 2 once.
+/// Retained migration ID from when macOS briefly bumped the screenshot timer
+/// default from 0 (Off) to 2 seconds. The default is 0 again, so the migration
+/// only records the ID without changing saved values.
 const SCREENSHOT_TIMER_DEFAULT_MIGRATION: &str = "screenshot-timer-default";
 const SCREENSHOT_FREEZE_MIGRATION: &str = "screenshot-freeze-default";
 /// Settings saved by an `anomaly.hex` build. Up to 2.3.1 Hex was
@@ -479,6 +480,7 @@ const MIGRATIONS: &[&str] = &[
     MEETING_LABS_SETTINGS_MIGRATION,
     labs::YEARLY_STATS_MERGE_MIGRATION,
     labs::CAPTURE_LAB_MERGE_MIGRATION,
+    screenshots::CAPTURE_INTRO_SEEN_MIGRATION,
     SCREENSHOT_TIMER_DEFAULT_MIGRATION,
     SCREENSHOT_FREEZE_MIGRATION,
     labs::SIDEBAR_SEARCH_MERGE_MIGRATION,
@@ -1056,6 +1058,7 @@ impl AppSettings {
         self.migrate_meeting_labs();
         self.migrate_yearly_stats_lab();
         self.migrate_capture_lab();
+        self.migrate_capture_intro();
         self.migrate_sidebar_search_lab();
         #[cfg(hex_capture)]
         if !self.has_migration(ANNOTATE_DEFAULT_MIGRATION) {
@@ -1577,11 +1580,11 @@ mod tests {
         assert!(!settings.capture.enabled, "only once");
     }
 
-    /// The old `screenshots.timer_seconds` 0 becomes the 2-second default once
-    /// on macOS; valid nonzero delays stay, and Off chosen under the new
-    /// version survives later loads.
+    /// The one-time screenshot timer migration keeps `screenshots.timer_seconds`
+    /// at the Off (0) default on macOS, preserves valid nonzero delays, and
+    /// keeps Off across later loads.
     #[test]
-    fn the_old_screenshot_timer_default_becomes_two_once_on_macos() {
+    fn the_old_screenshot_timer_default_stays_off_on_macos() {
         let old_migrations = || {
             let mut settings = AppSettings::default();
             settings
@@ -1594,7 +1597,7 @@ mod tests {
         zero.screenshots.timer_seconds = 0;
         zero.apply_one_time_migrations_with(|_| true);
         if cfg!(target_os = "macos") {
-            assert_eq!(zero.screenshots.timer_seconds, 2);
+            assert_eq!(zero.screenshots.timer_seconds, 0);
             assert!(zero.has_migration(SCREENSHOT_TIMER_DEFAULT_MIGRATION));
         } else {
             assert_eq!(zero.screenshots.timer_seconds, 0);
@@ -1614,7 +1617,7 @@ mod tests {
             let mut stable = old_migrations();
             stable.screenshots.timer_seconds = 0;
             stable.apply_one_time_migrations_with(|_| true);
-            assert_eq!(stable.screenshots.timer_seconds, 2);
+            assert_eq!(stable.screenshots.timer_seconds, 0);
             assert!(stable.has_migration(SCREENSHOT_TIMER_DEFAULT_MIGRATION));
         }
 
@@ -1768,6 +1771,44 @@ mod tests {
         assert!(settings.labs.screenshots.is_none());
         assert!(settings.labs.screen_recording.is_none());
         assert!(AppSettings::default().has_migration(labs::CAPTURE_LAB_MERGE_MIGRATION));
+    }
+
+    /// The one-time Capture intro is skipped by people who already had
+    /// Capture (or the retired Screenshots / Screen recording labs) on, while
+    /// fresh installs and people turning Capture on later see it.
+    #[test]
+    fn capture_intro_migration_skips_only_existing_capture_users() {
+        let defaults = AppSettings::default();
+        assert!(defaults.has_migration(screenshots::CAPTURE_INTRO_SEEN_MIGRATION));
+        assert!(!defaults.screenshots.intro_seen);
+
+        let migrated = |json: &str| {
+            let mut settings: AppSettings = serde_json::from_str(json).unwrap();
+            settings.apply_one_time_migrations_with(|_| true);
+            assert!(settings.has_migration(screenshots::CAPTURE_INTRO_SEEN_MIGRATION));
+            settings
+        };
+
+        let legacy_screenshots = migrated(r#"{"labs":{"screenshots":true}}"#);
+        assert!(legacy_screenshots.labs.capture);
+        assert!(legacy_screenshots.screenshots.intro_seen);
+
+        let legacy_recording = migrated(r#"{"labs":{"screen_recording":true}}"#);
+        assert!(legacy_recording.labs.capture);
+        assert!(legacy_recording.screenshots.intro_seen);
+
+        let capture_on = migrated(r#"{"labs":{"capture":true}}"#);
+        assert!(capture_on.screenshots.intro_seen);
+
+        let capture_off = migrated(r#"{"labs":{"capture":false}}"#);
+        assert!(!capture_off.screenshots.intro_seen);
+
+        let mut already_migrated: AppSettings = serde_json::from_str(
+            r#"{"labs":{"capture":true},"screenshots":{"intro_seen":false},"migrations":["capture-intro-seen"]}"#,
+        )
+        .unwrap();
+        already_migrated.apply_one_time_migrations_with(|_| true);
+        assert!(!already_migrated.screenshots.intro_seen);
     }
 
     /// The retired Inline settings search lab is part of New settings window
@@ -2204,6 +2245,7 @@ mod tests {
         value["labs"]["screenshots"] = serde_json::json!(true);
         value["labs"]["screen_recording"] = serde_json::json!(true);
         value["labs"]["screenshot_auto_close"] = serde_json::json!(true);
+        value["labs"]["screenshot_copy_closes"] = serde_json::json!(false);
         value["labs"]["unified_capture"] = serde_json::json!(true);
         value["migrations"]
             .as_array_mut()
@@ -2222,6 +2264,10 @@ mod tests {
         assert!(no_backup, "retired labs need no backup");
         assert!(loaded.labs.capture, "the retired labs merge into Capture");
         assert!(loaded.has_migration(labs::CAPTURE_LAB_MERGE_MIGRATION));
+        assert!(
+            loaded.screenshots.copy_closes,
+            "a retired lab value leaves the new default on"
+        );
         if cfg!(hex_capture) {
             assert!(loaded.screen_recording_on());
         }
@@ -2229,6 +2275,7 @@ mod tests {
         let output = serde_json::to_value(&loaded).unwrap();
         assert!(output["labs"].get("screenshots").is_none());
         assert!(output["labs"].get("screen_recording").is_none());
+        assert!(output["labs"].get("screenshot_copy_closes").is_none());
     }
 
     #[test]

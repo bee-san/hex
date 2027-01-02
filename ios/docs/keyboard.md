@@ -1183,8 +1183,10 @@ its keyboard on a Duo (iOS 27.3): 637, 701, 764.7 and 828.3 pt down the 951 pt s
 and 4 pt short, its keyboard 17 and 7 pt shorter with every row under Apple's. Row 4 stands
 3.3 pt (upright) and 4 pt (turned) above where iOS ends Hex's view, so the rows land on
 Apple's lines counted up from the bottom. Folded, the cover
-screen was measured beside Apple's keyboard on a Duo: its keycaps start 18.5 pt in
-(54.5 px of 1375 at 2.95 px per point), and row 4 stands on row 3's columns: 123
+screen follows Apple's side inset for the running iOS (`KeyboardPosture.coverUsesNarrowInset`):
+6.5 pt in before iOS 27.3 (20 px left, 19 px right of 1398 px at 3x; flush with the 452 pt
+inset platter's edges), and 18.5 pt in from iOS 27.3 (#2334, 54.5 px of 1375 at 2.95 px per
+point), and row 4 stands on row 3's columns: 123
 from the edge to a gap before z, the globe on z (without it, space starts there),
 space up to return, and return from a gap after m to the edge. A Hex key right of
 space takes m's column, where Apple's dictation key is; left of space it follows the
@@ -1395,6 +1397,34 @@ Scenes: `full-keyboard-strip-tools`, `-strip-tools-closed`, `-strip-tools-style`
 `-strip-tools-translation` and `-tools-sequence` (opens, closes and turns back midway, for
 `--motion-trace`), each with `--experiment-bar-tools`; `full-keyboard-morph` starts dictating from
 the open tools with it on.
+
+## Hold delete and slide (full keyboard)
+
+Hold delete and slide left: each key width deletes one more word, as Option-Delete counts words,
+sliding back types them back, and lifting keeps what is gone (`DeleteWordSwipe`). On for everyone.
+
+**Settings › Labs › Delete slider** (`experiments.deleteSlider`, `--experiment-delete-slider`, off by
+default) shows it as it happens. Off, the slide works and looks as before.
+
+- **The ruler** (`DeleteSliderView`): delete's row turns into a ruler with a tall mark where each
+  word goes, and the delete key, blue, follows the finger along it, leaving light blue behind it.
+  It covers the keys running on from delete: the whole row, its half of a split keyboard, or an
+  iPad's first row. The number pad has none.
+- **Opening and closing:** the keys dissolve away from delete as the ruler opens, and its marks
+  come in once they have gone. As the finger lifts the key glides home, the ruler closing behind it
+  and each key coming back once the ruler's end has cleared it. The next touch ends that at once.
+  With Reduce Motion, or Animate suggestions off, the row just changes.
+- **Crossed out** (`DeletedWordsView`): the suggestions give way to the words deleted, struck
+  through and in the field's order. They end at the bar's end, so a word joins on the left without
+  moving the rest; when they don't all fit the oldest run out under the bar's end. A keyboard can't
+  mark text in the app's own field. Password fields show none.
+- **All the way back is as it was:** pressing delete takes a letter at once, and holding takes more;
+  the slider first types those back, then takes whole words. It starts a third of a key width in,
+  where hold-to-repeat stops; without it that is a whole key width.
+- **Other fingers** type nothing while the ruler is up.
+
+Scenes: `full-keyboard-delete-slider` and `-delete-slider-sequence` (three words out, back to one,
+let go), with `--experiment-delete-slider`.
 
 ## Background (full keyboard and dictation bar)
 

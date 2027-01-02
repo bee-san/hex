@@ -128,7 +128,7 @@ impl AppearanceTheme {
     }
 }
 
-/// The `labs` switches (`crate::labs`), each off by default; older Labs features keep their own keys, and retired switches (`labs.enabled`, `labs.playground`, `labs.collapsible_meeting_sections`, `labs.meeting_platform_icons`, `labs.transcribe_files`, `labs.restore_shortcut_default`, `labs.yearly_stats`, `labs.dictate_while_annotating`, `labs.cleanup_tagger`, `labs.cleanup_tagger_v2`, `labs.screen_vocabulary`, `labs.learn_from_corrections`, `labs.live_chapters`, `labs.meeting_import`, `labs.transcript_edits`, `labs.meeting_speaker_names`, `labs.failure_notices`, `labs.confirm_long_cancels`, `labs.meeting_indicator_display`, `labs.calendar_bulk_select`, `labs.paste_last_picker`, `labs.screenshots` and `labs.screen_recording` (migrated once into `labs.capture`), `labs.screenshot_auto_close`, `labs.unified_capture`, and the earlier graduated meeting labs) are ignored.
+/// The `labs` switches (`crate::labs`), each off by default; older Labs features keep their own keys, and retired switches (`labs.enabled`, `labs.playground`, `labs.collapsible_meeting_sections`, `labs.meeting_platform_icons`, `labs.transcribe_files`, `labs.restore_shortcut_default`, `labs.yearly_stats`, `labs.dictate_while_annotating`, `labs.cleanup_tagger`, `labs.cleanup_tagger_v2`, `labs.screen_vocabulary`, `labs.learn_from_corrections`, `labs.live_chapters`, `labs.meeting_import`, `labs.transcript_edits`, `labs.meeting_speaker_names`, `labs.failure_notices`, `labs.confirm_long_cancels`, `labs.meeting_indicator_display`, `labs.calendar_bulk_select`, `labs.paste_last_picker`, `labs.screenshots` and `labs.screen_recording` (migrated once into `labs.capture`), `labs.screenshot_auto_close`, `labs.screenshot_copy_closes`, `labs.unified_capture`, and the earlier graduated meeting labs) are ignored.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(default)]
 pub struct LabsSettings {
@@ -227,6 +227,9 @@ pub struct LabsSettings {
     /// A dictation shorter than its mode's word cutoff pastes without the
     /// OpenCode rewrite (Labs › Paste short dictations fast).
     pub skip_short_rewrites: bool,
+    /// A rewrite that lost most of a long dictation gives way to the
+    /// corrected transcript (issue 5071).
+    pub keep_long_dictations: bool,
     /// `second_dictation_hotkey` dictates like the dictation shortcut (issue 627).
     pub second_dictation_shortcut: bool,
     /// Up to four more dictation shortcuts, each with its own activation
@@ -241,6 +244,8 @@ pub struct LabsSettings {
     pub terminal_paste_shortcut: bool,
     /// A paste gets a leading space when the character before the cursor wants one (macOS, issue 632).
     pub smart_spacing: bool,
+    /// A pasted dictation ends with one space (issue 4930).
+    pub space_after_dictation: bool,
     /// Spoken symbol words ("comma", "hashtag", "underscore") become characters joined to their words (issue 678).
     pub spoken_symbols: bool,
     /// The Local transcription picker offers a sort and a "Supports the saved language" toggle (issue 645).
@@ -535,13 +540,21 @@ pub struct LabsSettings {
     /// arrow keys, Return and Escape work them (macOS; Labs › Arrow keys
     /// pick a session).
     pub annotate_arrow_suggestions: bool,
-    /// A successful Copy in the still screenshot editor closes the editor and
-    /// dismisses the card it came from (macOS; Labs › Close editor after copy).
-    pub screenshot_copy_closes: bool,
     /// Holding Shift alone while a screen recording runs draws short-lived
     /// ink as the pointer moves over the recorded area, without a click
     /// (macOS; Labs › Draw with Shift alone).
     pub recording_shift_ink: bool,
+    /// Redact in the screenshot editor starts with the style and strength
+    /// last chosen, kept in `screenshots.redaction_style` and
+    /// `screenshots.redaction_strength` (macOS; Labs › Remember redaction
+    /// style).
+    pub remember_redaction: bool,
+    /// The screenshot editor offers a tool that places numbered markers
+    /// (macOS; Labs › Numbered step markers).
+    pub step_markers: bool,
+    /// Copy text copies what a QR code in the selection contains instead of
+    /// the text around it (macOS; Labs › Copy QR codes).
+    pub copy_qr_codes: bool,
     /// The local API's `process=global` returns transcripts after Global
     /// mode's output processing.
     pub api_processing: bool,
@@ -822,11 +835,13 @@ impl Default for LabsSettings {
             neutral_voice: false,
             prompt_rewrite: false,
             skip_short_rewrites: false,
+            keep_long_dictations: false,
             second_dictation_shortcut: false,
             more_dictation_shortcuts: false,
             shortcut_picks_mode: false,
             terminal_paste_shortcut: false,
             smart_spacing: false,
+            space_after_dictation: false,
             spoken_symbols: false,
             picker_sort_filter: false,
             sided_modifier_chords: false,
@@ -895,8 +910,10 @@ impl Default for LabsSettings {
             annotate_last_session: false,
             annotate_repeat_send: false,
             annotate_arrow_suggestions: false,
-            screenshot_copy_closes: false,
             recording_shift_ink: false,
+            remember_redaction: false,
+            step_markers: false,
+            copy_qr_codes: false,
             api_processing: false,
             api_timestamps: false,
             speakers_only: false,

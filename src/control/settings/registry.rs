@@ -688,6 +688,11 @@ pub(super) const KEYS: &[Key] = &[
         "Labs: paste dictations shorter than a mode's word cutoff without the OpenCode rewrite; set the cutoff for each mode in Modes",
     ),
     key(
+        "labs.keep_long_dictations",
+        Kind::Bool,
+        "Labs: paste the corrected transcript when the OpenCode rewrite drops most of a long dictation; modes with their own prompt are never checked",
+    ),
+    key(
         "labs.second_dictation_shortcut",
         Kind::Bool,
         "Labs: second_dictation_hotkey dictates like the dictation shortcut",
@@ -731,6 +736,11 @@ pub(super) const KEYS: &[Key] = &[
         "labs.smart_spacing",
         Kind::Bool,
         "Labs: add a space before a dictation pasted right after a word (macOS)",
+    ),
+    key(
+        "labs.space_after_dictation",
+        Kind::Bool,
+        "Labs: add a space after each pasted dictation",
     ),
     key(
         "labs.picker_sort_filter",
@@ -956,14 +966,24 @@ pub(super) const KEYS: &[Key] = &[
         "Labs: a finished capture with sessions to offer opens its top five, most likely first; Up and Down move the highlight, Return sends to it (Shift-Return also saves a rule), and Escape or a click away folds the list and gives the keys back to the app in front (macOS)",
     ),
     key(
-        "labs.screenshot_copy_closes",
-        Kind::Bool,
-        "Labs: Copy (Cmd-C) in the screenshot editor closes the editor once the edited picture is on the clipboard and dismisses the card it was opened from; a failed copy keeps the editor open, and off, the editor stays open after Copy (macOS)",
-    ),
-    key(
         "labs.recording_shift_ink",
         Kind::Bool,
         "Labs: holding Shift alone during a screen recording draws short-lived ink as the pointer moves over the recorded area, without clicking; the ink ends when Shift is released, and off, Shift ink needs a click and drag (macOS)",
+    ),
+    key(
+        "labs.remember_redaction",
+        Kind::Bool,
+        "Labs: with labs.capture on, Redact in the screenshot editor starts with the style and strength last chosen there (screenshots.redaction_style and screenshots.redaction_strength); off, it starts at black for every screenshot (macOS)",
+    ),
+    key(
+        "labs.step_markers",
+        Kind::Bool,
+        "Labs: with Capture on, the screenshot editor gains a Step marker tool that places the next number in a filled circle on each click; markers move, take the color and size controls, start from a number you set, and renumber when one is deleted (macOS)",
+    ),
+    key(
+        "labs.copy_qr_codes",
+        Kind::Bool,
+        "Labs: with Capture on, Copy text copies what the QR codes in its selection contain, one per line, instead of the text; with no QR code it copies the text as before, and links are never opened (macOS)",
     ),
     key(
         "labs.annotate_shortcut_pastes",

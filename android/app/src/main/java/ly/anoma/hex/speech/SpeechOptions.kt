@@ -10,7 +10,7 @@ internal enum class Style { Polished, Casual, Notes, Verbatim }
 /** A keyboard layout's language: its keys, accents and typing model. Dictation languages are
  * [DictationLanguage]; a language can be dictated without a layout of its own, and a layout can have keys
  * without a typing model of its own yet ([hasModel] false): Русский's ЙЦУКЕН, Magyar's QWERTZ, Svenska's
- * QWERTY and Türkçe's Q type their letters as tapped. العربية is Labs › Keyboard › Arabic layout ([labs], off): its keys type as tapped too,
+ * QWERTY, Türkçe's Q and Ελληνικά's Greek keys type their letters as tapped. العربية is Labs › Keyboard › Arabic layout ([labs], off): its keys type as tapped too,
  * as iPhone Hex's Arabic does. 한국어 is Labs › Keyboard › Korean layout ([labs], off): 두벌식 keys whose jamo compose
  * into syllables as typed ([ly.anoma.hex.keyboard.HangulComposer]), with no typing model either. */
 internal enum class Spoken(val code: String, val label: String, val hasModel: Boolean = true, val labs: Boolean = false) {
@@ -20,6 +20,7 @@ internal enum class Spoken(val code: String, val label: String, val hasModel: Bo
     Swedish("sv", "Svenska", hasModel = false), Turkish("tr", "Türkçe", hasModel = false),
     // Romaji on the English keys, turned into kana and kanji by Mozc.
     Japanese("ja", "日本語", hasModel = false),
+    Greek("el", "Ελληνικά", hasModel = false),
     // Apple's Arabic keyboard's rows and holds, as iPhone Hex draws them (iOS KeyboardLanguage.swift, #2433):
     // Arabic writes without capitals, so shift types the same letters, and its digits are Eastern Arabic.
     Arabic("ar", "العربية", hasModel = false, labs = true),
@@ -50,8 +51,8 @@ internal enum class DictationLanguage(val code: String, val label: String, val l
     // model is Brazil's, with Portugal's spellings among its real words (benchmark/typing/README.md).
     Portuguese("pt", "Português", Spoken.Portuguese),
     // Polish has no layout of its own yet: its letters are held on the English keys. Russian has its ЙЦУКЕН
-    // keys, Hungarian its QWERTZ, Swedish its QWERTY and Turkish its Q, but none of them has a typing model yet, so
-    // their letters type as tapped.
+    // keys, Hungarian its QWERTZ, Swedish its QWERTY, Turkish its Q and Greek its Greek keys, but none of them has a
+    // typing model yet, so their letters type as tapped.
     Polish("pl", "Polski", null), Russian("ru", "Русский", Spoken.Russian), Hungarian("hu", "Magyar", Spoken.Hungarian),
     Swedish("sv", "Svenska", Spoken.Swedish), Turkish("tr", "Türkçe", Spoken.Turkish),
     // Written by the faster model (ModelStore.english, Cohere) once it is downloaded, else by the Japanese model
@@ -62,7 +63,8 @@ internal enum class DictationLanguage(val code: String, val label: String, val l
     Chinese("zh", "中文", null),
     // Indonesian is typed on the English keys, with no typing model of its own yet, as Polski is. Its name is the one
     // Android gives it in its own language.
-    Indonesian("id", "Indonesia", null);
+    Indonesian("id", "Indonesia", null),
+    Greek("el", "Ελληνικά", Spoken.Greek);
 
     companion object {
         fun matching(code: String?): DictationLanguage? = when (code) {
@@ -157,7 +159,10 @@ internal data class SpeechOptions(val style: Style, val spoken: DictationLanguag
                                    /** Labs › Output › Texting shorthand: English Casual dictations get [Shorthand]. */
                                    val shorthand: Boolean = false,
                                    /** Labs › Output › British spelling: English dictations get [BritishSpelling]. */
-                                   val britishSpelling: Boolean = false) {
+                                   val britishSpelling: Boolean = false,
+                                   /** Labs › Dictation › Words in the field: terms read from the field as this dictation
+                                    * started ([FieldWords]), hints for it alone and never forced spellings. */
+                                   val fieldHints: List<String> = emptyList()) {
     /** The languages the standard model may write in, [spoken] first. */
     val languages get() = candidates.ifEmpty { listOf(spoken) }
     /** These options once the decode chose [heard] among [candidates]: the text is formatted and inserted in it, and it
@@ -165,7 +170,14 @@ internal data class SpeechOptions(val style: Style, val spoken: DictationLanguag
     fun writtenIn(heard: DictationLanguage) = copy(spoken = heard, translate = translate && heard == DictationLanguage.Spanish)
     /** Whisper's prompt and Parakeet's vocabulary. A translated dictation gets only the custom terms, and off
      * the lab's hints are the terms exactly as they always were. */
-    val recognitionHints get() = if (!learnFixes || translate) vocabulary else hints
+    val recognitionHints: List<String> get() {
+        val base = if (!learnFixes || translate) vocabulary else hints
+        if (translate || fieldHints.isEmpty()) return base
+        val seen = base.mapTo(HashSet()) { it.lowercase() }
+        return base + fieldHints.filter { seen.add(it.lowercase()) }
+    }
+    /** These options with the terms Words in the field read; a translated dictation hints none of them. */
+    fun withFieldHints(terms: List<String>) = if (translate) this else copy(fieldHints = terms)
 }
 
 /** The recognizers' hints: the custom terms alone unless the lab is on and the dictation isn't translated,
@@ -312,6 +324,10 @@ internal class SpeechPreferences(private val context: Context) {
     var britishSpelling: Boolean
         get() = prefs.getBoolean("britishSpelling", true)
         set(value) { prefs.edit().putBoolean("britishSpelling", value).apply() }
+    // Labs › Dictation › Words in the field, off by default (FieldWords): only the keyboard reads its field.
+    var fieldWords: Boolean
+        get() = prefs.getBoolean("fieldWords", false)
+        set(value) { prefs.edit().putBoolean("fieldWords", value).apply() }
     /** A dictation's options. [app] is the package of the field the keyboard types into, for Labs › Output › Style for
      * each app; null everywhere else, which keeps the chosen style. */
     fun options(nextEnglish: Boolean?, app: String? = null): SpeechOptions {

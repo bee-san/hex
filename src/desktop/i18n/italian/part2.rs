@@ -297,6 +297,7 @@ pub(super) const TRANSLATIONS: &[(&str, &str)] = &[
     ("Read who is speaking from Slack huddles to name remote speakers in meeting transcripts", "Rileva chi sta parlando dagli huddle di Slack per dare un nome agli interlocutori remoti nelle trascrizioni delle riunioni"),
     ("Start in the menu bar", "Avvia nella barra dei menu"),
     ("Hex starts with its window closed and opens it only from the menu bar icon, even with the Dock icon shown", "Hex si avvia con la finestra chiusa e la apre solo dall'icona nella barra dei menu, anche con l'icona nel Dock visibile"),
+    ("Preparing text recognition…", "Preparazione del riconoscimento del testo…"),
     ("Reading text…", "Lettura del testo…"),
     ("Copy text", "Copia testo"),
     ("Select an area to copy its text", "Seleziona un'area per copiarne il testo"),
@@ -630,4 +631,6 @@ pub(super) const TRANSLATIONS: &[(&str, &str)] = &[
     ("Another shortcut that dictates like the main one, such as a key on an external keyboard", "Un'altra scorciatoia che detta come quella principale, ad esempio un tasto su una tastiera esterna"),
     ("Smart spacing", "Spaziatura intelligente"),
     ("Add a space before a dictation pasted right after a word", "Aggiungi uno spazio prima di una dettatura incollata subito dopo una parola"),
+    ("Space after dictation", "Spazio dopo la dettatura"),
+    ("Add a space after each pasted dictation, so whatever comes next starts apart from it", "Aggiunge uno spazio dopo ogni dettatura incollata, per separare ciò che segue"),
 ];

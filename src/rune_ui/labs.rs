@@ -860,13 +860,19 @@ fn rows(ui: &Ui) -> Vec<Row> {
             // macOS's AppKit URL opener and CoreGraphics pixel scroll wheel
             // drive silent navigation with a companion HUD echo.
             rows.push(row(Feature::VoiceRemote, Some(&WAVE)));
-            // The screenshot editor's still Copy closes it and its card.
-            #[cfg(hex_capture)]
-            rows.push(row(Feature::ScreenshotCopyCloses, Some(&CAMERA)));
             // The recording overlay takes pointer moves over the selection
             // while Shift alone is held.
             #[cfg(hex_capture)]
             rows.push(row(Feature::RecordingShiftInk, Some(&CAMERA)));
+            // The screenshot editor opens stills only on macOS.
+            #[cfg(hex_capture)]
+            rows.push(row(Feature::RememberRedaction, Some(&CAMERA)));
+            // Screenshots, and so their editor, are macOS only.
+            #[cfg(hex_capture)]
+            rows.push(row(Feature::StepMarkers, Some(&CAMERA)));
+            // Copy text reads the screen with Apple Vision, on macOS only.
+            #[cfg(hex_capture)]
+            rows.push(row(Feature::CopyQrCodes, Some(&CAMERA)));
             // macOS 27's SCClipBufferingOutput keeps a rolling 15 s display ring in replayd.
             #[cfg(hex_capture)]
             if Feature::AnnotateReplay.on_this_os() {
@@ -922,6 +928,7 @@ fn rows(ui: &Ui) -> Vec<Row> {
         rows.push(row(Feature::SkipPauses, Some(&TIMER)));
     }
     rows.push(row(Feature::UnloadIdle, Some(&TIMER)));
+    rows.push(row(Feature::SpaceAfterDictation, None));
     rows.push(row(Feature::SpokenFormatting, None));
     rows.push(row(Feature::SpokenSymbols, None));
     rows.push(row(Feature::FillerWords, None));
@@ -978,6 +985,7 @@ fn rows(ui: &Ui) -> Vec<Row> {
     // The Modes editor's card carries its pane.
     rows.push(row(Feature::ModesEditor, Some(Pane::Modes.icon())));
     rows.push(row(Feature::SkipShortRewrites, Some(&TIMER)));
+    rows.push(row(Feature::KeepLongDictations, None));
     rows.push(row(Feature::VoicePrompt, None));
     // macOS's Accessibility reads the text element's caret and nearby text.
     if caps.os == super::platform::Os::Macos {

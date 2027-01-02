@@ -256,6 +256,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
     val textingShorthand = remember(revision) { speech.textingShorthand }
     val britishSpelling = remember(revision) { speech.britishSpelling }
     val learnFixes = remember(revision) { speech.learnFixes }
+    val fieldWords = remember(revision) { speech.fieldWords }
     val fixStore = remember(context) { DictationFixStore(context) }
     val learnedFixes = remember(revision, learnFixes) { if (learnFixes) fixStore.learned() else emptyList() }
     val disabledFixes = remember(revision, learnFixes) { if (learnFixes) fixStore.disabled() else emptySet() }
@@ -272,6 +273,8 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
     val toolsBetweenWords = remember(revision) { typing.toolsBetweenWords }
     val clipboardHistory = remember(revision) { typing.clipboardHistory }
     val offerCopied = remember(revision) { typing.offerCopied }
+    val offerCopiedParts = remember(revision) { typing.offerCopiedParts }
+    val clipboardDeleteAll = remember(revision) { typing.clipboardDeleteAll }
     val clipboardKeys = remember(revision) { typing.clipboardKeys }
     val smartQuotes = remember(revision) { typing.smartQuotes }
     val swipeDeleteLetters = remember(revision) { typing.swipeDeleteLetters }
@@ -282,6 +285,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
     val slideTicks = remember(revision) { typing.slideTicks }
     val closingQuoteTakesSpace = remember(revision) { typing.closingQuoteTakesSpace }
     val swiftKeyLayout = remember(revision) { typing.swiftKeyLayout }
+    val periodFlick = remember(revision) { typing.periodFlick }
     val compactGerman = remember(revision) { typing.compactGerman }
     val hungarianQwerty = remember(revision) { typing.hungarianQwerty }
     val arabicLayout = remember(revision) { typing.arabicLayout }
@@ -300,9 +304,11 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
     var resettingTouch by remember { mutableStateOf(false) }
     val passwordManager = remember(revision) { typing.passwordManagerSuggestions }
     val voiceOnly = remember(revision) { typing.voiceOnly }
+    val voiceBarOnSwitch = remember(revision) { typing.voiceBarOnSwitch }
     val voiceBarFromMenu = remember(revision) { typing.voiceBarFromMenu }
     val voiceBarFirst = remember(revision) { typing.voiceBarFirst }
     val hexKeyLeft = remember(revision) { typing.hexKeyLeft }
+    val splitUnfolded = remember(revision) { typing.splitUnfolded }
     val volumeInMenu = remember(revision) { typing.volumeInMenu }
     val recentLanguagesFirst = remember(revision) { typing.recentLanguagesFirst }
     // Labs › Dictate from Quick Settings is the tile service's enabled state, not a preference.
@@ -623,6 +629,10 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                     }
                                 }
                                 Rule()
+                                // Labs › Words in the field: off, the keyboard reads nothing from the field for hints.
+                                Toggle(stringResource(R.string.field_words), stringResource(R.string.field_words_detail),
+                                    fieldWords, noteLines = Int.MAX_VALUE) { speech.fieldWords = it }
+                                Rule()
                                 Toggle(stringResource(R.string.quick_dictation), stringResource(R.string.quick_dictation_detail),
                                     quickDictation, noteLines = Int.MAX_VALUE) {
                                     QuickDictation.setEnabled(context, it); quickDictation = it
@@ -755,6 +765,9 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                 Toggle(stringResource(R.string.swiftkey_layout), stringResource(R.string.swiftkey_layout_detail),
                                     swiftKeyLayout) { typing.swiftKeyLayout = it }
                                 Rule()
+                                Toggle(stringResource(R.string.period_flick), stringResource(R.string.period_flick_detail),
+                                    periodFlick) { typing.periodFlick = it }
+                                Rule()
                                 Toggle(stringResource(R.string.compact_german), stringResource(R.string.compact_german_detail),
                                     compactGerman) { typing.compactGerman = it }
                                 Rule()
@@ -821,6 +834,14 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                 Toggle(stringResource(R.string.offer_copied), stringResource(R.string.offer_copied_detail),
                                     offerCopied, noteLines = Int.MAX_VALUE) { typing.offerCopied = it }
                                 Rule()
+                                // Labs › Keyboard › Offer links, emails and codes: reads only the copy the chip above offers.
+                                Toggle(stringResource(R.string.offer_copied_parts), stringResource(R.string.offer_copied_parts_detail),
+                                    offerCopiedParts, noteLines = Int.MAX_VALUE) { typing.offerCopiedParts = it }
+                                Rule()
+                                // Labs › Keyboard › Delete all copied texts: off, the Clipboard page has Clear alone.
+                                Toggle(stringResource(R.string.clipboard_delete_all), stringResource(R.string.clipboard_delete_all_detail),
+                                    clipboardDeleteAll, noteLines = Int.MAX_VALUE) { typing.clipboardDeleteAll = it }
+                                Rule()
                                 // Labs › Keyboard › Clipboard keys: off, the strip is as before; it never turns Clipboard history on.
                                 Toggle(stringResource(R.string.clipboard_keys), stringResource(R.string.clipboard_keys_detail),
                                     clipboardKeys, noteLines = Int.MAX_VALUE) { typing.clipboardKeys = it }
@@ -833,6 +854,10 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                     voiceOnly, noteLines = Int.MAX_VALUE) {
                                     typing.voiceOnly = it; VoiceOnly.setEnabledFromSettings(context, it)
                                 }
+                                Rule()
+                                // Labs › Keyboard › Voice bar from the keyboard switcher: needs Voice-only mode; off, Hex's own keyboard opens as before.
+                                Toggle(stringResource(R.string.voice_bar_on_switch), stringResource(R.string.voice_bar_on_switch_detail),
+                                    voiceBarOnSwitch, noteLines = Int.MAX_VALUE) { typing.voiceBarOnSwitch = it }
                                 Rule()
                                 Toggle(stringResource(R.string.speech_requests), stringResource(R.string.speech_requests_detail),
                                     speechRequests, noteLines = Int.MAX_VALUE) {
@@ -850,6 +875,10 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                 // Labs › Keyboard › Hex key on the left: off, the Hex key stays at the strip's right end.
                                 Toggle(stringResource(R.string.hex_key_left), stringResource(R.string.hex_key_left_detail),
                                     hexKeyLeft) { typing.hexKeyLeft = it }
+                                Rule()
+                                // Labs › Keyboard › Split keyboard when unfolded: off, the keys stay joined on every screen.
+                                Toggle(stringResource(R.string.split_unfolded), stringResource(R.string.split_unfolded_detail),
+                                    splitUnfolded) { typing.splitUnfolded = it }
                                 Rule()
                                 // Labs › Keyboard › Volume in the Hex menu: off, the Hex menu has no Volume row.
                                 Toggle(stringResource(R.string.volume_in_menu), stringResource(R.string.volume_in_menu_detail),

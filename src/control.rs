@@ -1029,8 +1029,8 @@ pub struct ModelInfo {
     #[serde(default)]
     pub realtime: Option<f32>,
     /// The model file's architecture: `parakeet`, `whisper`, `qwen3_asr`,
-    /// `cohere_asr`, `cohere_v2`, `gigaam`, `sensevoice`, or
-    /// `granite_speech5_ctc`. `null` when Hex doesn't know it.
+    /// `cohere_asr`, `cohere_v2`, `gigaam`, `sensevoice`, `granite_speech5_ctc`,
+    /// or `voxtral`. `null` when Hex doesn't know it.
     #[serde(default)]
     pub architecture: Option<String>,
 }
@@ -1590,7 +1590,7 @@ mod tests {
         // there (#3590).
         let rules = settings::ShortcutRules {
             key_named: |name| Err(format!("no key {name}")),
-            rule: |_, _| Ok(()),
+            rule: |_, _, _| Ok(()),
         };
         let apply = |payload: serde_json::Value| {
             settings::apply_all(&settings, payload.as_object().unwrap(), &rules)

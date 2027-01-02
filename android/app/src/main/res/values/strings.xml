@@ -217,6 +217,8 @@
          the dictation. -->
     <string name="learn_fixes">Learn from my fixes</string>
     <string name="learn_fixes_detail">Learns from words you correct right after dictating. Stays on this phone; only word pairs, counts and when you last made each fix are kept.</string>
+    <string name="field_words">Words in the field</string>
+    <string name="field_words_detail">Names and terms already in the text field, like Ghidra or Y700, help Hex spell them in that dictation. Read as you start, then forgotten; never in password fields.</string>
     <string name="learn_fixes_count">Corrected %1$d times</string>
     <string name="learn_fixes_empty">Nothing learned yet. Fix the same word twice and Hex remembers it.</string>
     <string name="learn_fixes_delete">Delete what Hex learned</string>
@@ -322,6 +324,8 @@
     <string name="closing_quote_takes_space_detail">A closing quote typed while a quote is open goes against the word before it</string>
     <string name="swiftkey_layout">SwiftKey layout</string>
     <string name="swiftkey_layout_detail">SwiftKey\'s held symbols, bottom row and symbol pages; hold comma to talk</string>
+    <string name="period_flick">Flick the period key</string>
+    <string name="period_flick_detail">Slide sideways from the period for ! or ? right away, without holding it first</string>
     <string name="compact_german">Compact German layout</string>
     <string name="compact_german_detail">German QWERTZ without the ü, ö and ä keys; hold a, o or u for them</string>
     <string name="hungarian_qwerty">Hungarian QWERTY layout</string>
@@ -349,12 +353,18 @@
     <string name="clipboard_history_detail">Reads what you copy and keeps the last 20 texts on this phone, each for an hour unless you pin it. Skips text an app marks as sensitive. Turning it off deletes them.</string>
     <string name="offer_copied">Offer what I just copied</string>
     <string name="offer_copied_detail">With Clipboard history and Keyboard tools on, a text copied in the last 2 minutes shows once in the strip of an empty field. Tap it to type it, or ✕ to hide it.</string>
+    <string name="offer_copied_parts">Offer links, emails and codes</string>
+    <string name="offer_copied_parts_detail">With Offer what I just copied on, a verification code, link or email address in the copied text gets its own chip before the whole text. Found on this phone.</string>
+    <string name="clipboard_delete_all">Delete all copied texts</string>
+    <string name="clipboard_delete_all_detail">Adds Delete all to the end of the Clipboard page while a text is pinned. It asks first, then deletes pinned texts too. Clear still leaves them.</string>
     <string name="clipboard_keys">Clipboard keys</string>
     <string name="clipboard_keys_detail">Copy, paste and clipboard icons beside the Hex key. Copy takes the selected text, or the whole field when nothing is selected. Clipboard shows with Clipboard history on. Never in password fields.</string>
     <string name="password_manager_suggestions">Password manager suggestions</string>
     <string name="password_manager_suggestions_detail">Show logins, codes and cards from your autofill service in the suggestion strip</string>
     <string name="voice_only_mode">Voice-only mode</string>
     <string name="voice_only_detail">Lets you switch to Hex just to dictate from another keyboard, such as Gboard, then switches back. Pick Voice only in Android’s keyboard switcher; if it isn’t listed, tick it under Hex in Android’s on-screen keyboard settings.</string>
+    <string name="voice_bar_on_switch">Voice bar from the keyboard switcher</string>
+    <string name="voice_bar_on_switch_detail">With Voice-only mode on, switching to Hex from another keyboard with Android’s keyboard button opens the dictation bar, already listening, then switches back. If you keep using Hex, it opens as the bar each time and stays. Show keyboard brings the keys back until the keyboard closes. Password fields always get their keys.</string>
     <string name="speech_requests">Answer apps’ speech requests</string>
     <string name="speech_requests_detail">When another keyboard’s mic, such as SwiftKey’s, or an app asks Android for voice input, Hex listens and sends back the text. The first time, Android asks which app to use: choose Hex and Always. Gboard’s mic doesn’t ask Android, so it keeps Google’s voice typing: use Voice-only mode above instead.</string>
     <string name="voice_bar_from_menu">Voice bar from the Hex menu</string>
@@ -373,6 +383,8 @@
     <string name="hardware_shortcut_hold_detail">Hold the shortcut while you speak and let go to put the text in. A quick press still starts hands-free dictation</string>
     <string name="hex_key_left">Hex key on the left</string>
     <string name="hex_key_left_detail">Moves the Hex key you hold to talk to the left end of the suggestion strip</string>
+    <string name="split_unfolded">Split keyboard when unfolded</string>
+    <string name="split_unfolded_detail">On an unfolded foldable or a tablet, splits the keys into two halves at the sides for typing with two thumbs. Folded, the keyboard is joined</string>
     <string name="volume_in_menu">Volume in the Hex menu</string>
     <string name="volume_in_menu_detail">Adds Volume to the Hex menu, which opens the phone’s volume controls</string>
     <string name="recent_languages_first">Recent languages first</string>
