@@ -81,8 +81,54 @@ class JapaneseMozcTest {
         assertEquals(43L, pick.long(2)) // SessionCommand.id
         mozc.submit()
         assertEquals(2L, input(sent.last())!!.message(4)!!.long(1)) // SessionCommand.SUBMIT
+        mozc.undo()
+        assertEquals(9L, input(sent.last())!!.message(4)!!.long(1)) // SessionCommand.UNDO
         mozc.resetContext()
         assertEquals(10L, input(sent.last())!!.message(4)!!.long(1)) // SessionCommand.RESET_CONTEXT
+    }
+
+    @Test fun undoReadsTheDeletionRangeAndCancelsAConversionBackToHiragana() {
+        val sent = ArrayList<ByteArray>()
+        val mozc = Mozc.open { command ->
+            sent += command
+            val input = input(command)
+            when {
+                input?.long(1) == 1L || input?.long(1) == 17L -> ProtoWriter().message(2, ProtoWriter().int(1, 7)).toBytes()
+                input?.message(4)?.long(1) == 9L -> preeditReply("火", category = 0, deletion = -1 to 1)
+                input?.message(3)?.long(3) == 12L -> preeditReply("か", category = 2)
+                else -> preeditReply("か", category = 2)
+            }
+        }!!
+        sent.clear()
+        val shown = mozc.undo()!!
+        // Mozc's UNDO answered with the conversion state (candidate 火, category CONVERSION) and the deletion_range for
+        // the committed 火. The client then sends Backspace, which in Conversion is Cancel, so か comes back.
+        assertEquals(2, sent.size)
+        assertEquals(9L, input(sent[0])!!.message(4)!!.long(1)) // SessionCommand.UNDO
+        assertEquals(12L, input(sent[1])!!.message(3)!!.long(3)) // KeyEvent.special_key = BACKSPACE
+        assertEquals("か", shown.composing)
+        assertEquals(1, shown.deleted)
+        assertNull(shown.committed)
+        assertEquals(listOf(JapaneseEngine.Candidate(42, "火")), shown.candidates)
+    }
+
+    @Test fun undoFromACompositionKeepsItsHiraganaAndSendsNoBackspace() {
+        val sent = ArrayList<ByteArray>()
+        val mozc = Mozc.open { command ->
+            sent += command
+            val input = input(command)
+            when {
+                input?.long(1) == 1L || input?.long(1) == 17L -> ProtoWriter().message(2, ProtoWriter().int(1, 7)).toBytes()
+                input?.message(4)?.long(1) == 9L -> preeditReply("か", category = 2, deletion = -1 to 1)
+                else -> preeditReply("か", category = 2)
+            }
+        }!!
+        sent.clear()
+        val shown = mozc.undo()!!
+        assertEquals(1, sent.size)
+        assertEquals(9L, input(sent[0])!!.message(4)!!.long(1))
+        assertEquals("か", shown.composing)
+        assertEquals(1, shown.deleted)
     }
 
     @Test fun theDiagnosticsBlockSaysWhetherMozcStartedItsVersionTheFileAndTable() {
@@ -119,6 +165,18 @@ class JapaneseMozcTest {
             .message(14, ProtoWriter()
                 .message(2, ProtoWriter().int(1, 42).string(4, "火"))
                 .message(2, ProtoWriter().int(1, 43).string(4, "日")))
+        return ProtoWriter().message(2, output).toBytes()
+    }
+
+    /** An Output with a composition [text], a candidate window of [category] (0 CONVERSION, 2 SUGGESTION), and an
+     * optional deletion_range ([offset] to [length]) as Session::Undo sends. */
+    private fun preeditReply(text: String, category: Int?, deletion: Pair<Int, Int>? = null): ByteArray {
+        val segment = fieldVarint(3, 1) + fieldBytes(4, text.toByteArray()) + fieldVarint(5, text.length.toLong())
+        val preedit = fieldVarint(1, text.length.toLong()) + group(2, segment)
+        val output = ProtoWriter().int(1, 7).int(3, 1).bytes(5, preedit)
+            .message(14, ProtoWriter().message(2, ProtoWriter().int(1, 42).string(4, "火")))
+        if (category != null) output.message(6, ProtoWriter().int(11, category.toLong()))
+        if (deletion != null) output.message(16, ProtoWriter().int(1, deletion.first.toLong()).int(2, deletion.second.toLong()))
         return ProtoWriter().message(2, output).toBytes()
     }
 

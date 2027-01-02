@@ -6,8 +6,9 @@ import ly.anoma.hex.keyboard.KeyboardTextTarget
 
 /** Japanese typing on the 日本語 layout: romaji typed on the letter keys becomes hiragana, shown underlined while it is
  * being written, with Mozc's words for it in the strip. Space converts (again to step through the choices), a word in the
- * strip types that word, Enter types the text as it stands, and Delete takes back what was typed into it. Marks and
- * digits that Mozc doesn't take type the composition first. */
+ * strip types that word, Enter types the text as it stands, and Delete takes back what was typed into it. Delete right
+ * after a conversion commits puts the hiragana composition back. Marks and digits that Mozc doesn't take type the
+ * composition first. */
 internal class JapaneseInput(
     private val composer: JapaneseComposer,
     private val clock: () -> Long = { SystemClock.uptimeMillis() },
@@ -18,6 +19,7 @@ internal class JapaneseInput(
     private var engine: JapaneseEngine? = null
     private var tried = false
     private var candidates: List<JapaneseEngine.Candidate> = emptyList()
+    private val undo = JapaneseUndo()
 
     /** Whether there is text being written. */
     var composing = false
@@ -56,30 +58,74 @@ internal class JapaneseInput(
 
     /** Sends a typed key to Mozc; false when it isn't one Mozc takes (the composition was typed first). */
     fun type(text: String, target: KeyboardTextTarget): Boolean {
+        undo.clear()
         val c = text.singleOrNull()
         if (c == null || !(c in 'a'..'z' || c in 'A'..'Z' || c in "-,.!?~")) { finish(target); return false }
         val m = session() ?: return false
         return show(m.type(c.lowercaseChar()), target)
     }
 
-    fun space(target: KeyboardTextTarget) = composing && show(engine?.space(), target)
-    fun enter(target: KeyboardTextTarget) = composing && show(engine?.submit(), target)
-    fun delete(target: KeyboardTextTarget) = composing && show(engine?.backspace(), target)
+    fun space(target: KeyboardTextTarget): Boolean {
+        if (!composing) { undo.clear(); return false }
+        undo.clear()
+        return committed(engine?.space(), target)
+    }
+
+    fun enter(target: KeyboardTextTarget): Boolean {
+        if (!composing) { undo.clear(); return false }
+        undo.clear()
+        return committed(engine?.submit(), target)
+    }
+
+    /** Delete: right after a conversion committed, puts the composition back; then (or otherwise) takes back from Mozc. */
+    fun delete(target: KeyboardTextTarget): Boolean {
+        val undone = undo.take(target.selected(), target::before)
+        if (undone != null) {
+            val restored = engine?.undo()
+            if (restored != null && restored.composing.isNotEmpty() && show(restored, target)) return true
+        }
+        return composing && show(engine?.backspace(), target)
+    }
 
     /** Types the strip's [text]; false when it isn't one of Mozc's words. */
     fun pick(text: String, target: KeyboardTextTarget): Boolean {
         val candidate = candidates.firstOrNull { it.text == text } ?: return false
-        return show(engine?.pick(candidate.id), target)
+        undo.clear()
+        return committed(engine?.pick(candidate.id), target)
+    }
+
+    /** Shows a conversion's answer, remembering a commit so the next Delete can put the composition back. */
+    private fun committed(shown: JapaneseEngine.Shown?, target: KeyboardTextTarget): Boolean {
+        if (!show(shown, target)) return false
+        if (shown != null && shown.committed != null && shown.composing.isEmpty()) undo.remember(shown.committed)
+        return true
     }
 
     /** Types the composition as it stands (another key, the field closing). */
     fun finish(target: KeyboardTextTarget) {
+        undo.clear()
         if (composing) show(engine?.submit(), target)
     }
+
+    /** Commits the composition as typed and forgets the text before the cursor: the field or keyboard is going. */
+    fun leave(target: KeyboardTextTarget) {
+        undo.clear()
+        if (composing) {
+            show(engine?.submit(), target)
+            // A field that is going away may not take commitText: finishComposingText keeps the text as it is shown.
+            target.finishComposing()
+        }
+        engine?.resetContext()
+        composing = false; candidates = emptyList()
+    }
+
+    /** Another key or menu took over: the next Delete is an ordinary Delete. */
+    fun clearUndo() { undo.clear() }
 
     /** The field let go of the composition (a tap elsewhere in the text, another field): it stays as shown, and Mozc
      * starts afresh. */
     fun lost() {
+        undo.clear()
         unreported = 0
         if (!composing && candidates.isEmpty()) return
         engine?.revert(); engine?.resetContext()
@@ -87,12 +133,13 @@ internal class JapaneseInput(
     }
 
     /** Whether the field's selection report means the composition was let go of: the field's own composition is gone
-     * ([start] -1), or the cursor left it ([selStart]..[selEnd] not a cursor within [start]..[end]). A report that is
-     * the late one for an edit of this composer's own never is. */
+     * ([start] -1), a selection ([selStart]..[selEnd] not a cursor), or the cursor moved off the composition's end
+     * ([end]) - inside it or outside it. The composition then ends as it is written. A report that is the late one for
+     * an edit of this composer's own never does. */
     fun letGo(start: Int, end: Int, selStart: Int, selEnd: Int): Boolean {
         if (unreported > 0 && clock() - editedAt < 1000) { unreported--; return false }
         unreported = 0
-        return composing && (start < 0 || selStart != selEnd || selStart < start || selStart > end)
+        return composing && (start < 0 || selStart != selEnd || selStart != end)
     }
 
     private fun show(shown: JapaneseEngine.Shown?, target: KeyboardTextTarget): Boolean {
@@ -101,13 +148,14 @@ internal class JapaneseInput(
         // composition lost.
         target.beginBatch()
         try {
+            if (shown.deleted > 0) target.deleteCodePointsBefore(shown.deleted)
             shown.committed?.let { target.commit(it) }
             if (shown.composing.isNotEmpty()) target.compose(shown.composing)
-            else if (composing && shown.committed == null) target.compose("")
+            else if (composing && shown.committed == null && shown.deleted == 0) target.compose("")
         } finally {
             target.endBatch()
         }
-        if (shown.committed != null || shown.composing.isNotEmpty() || composing) {
+        if (shown.deleted > 0 || shown.committed != null || shown.composing.isNotEmpty() || composing) {
             unreported++; editedAt = clock()
         }
         composing = shown.composing.isNotEmpty()
