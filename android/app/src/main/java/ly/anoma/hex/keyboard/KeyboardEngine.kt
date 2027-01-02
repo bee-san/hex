@@ -1,5 +1,6 @@
 package ly.anoma.hex.keyboard
 
+import ly.anoma.hex.keyboard.japanese.JapaneseConvert
 import ly.anoma.hex.keyboard.japanese.JapaneseInput
 
 import android.os.Handler
@@ -277,6 +278,18 @@ internal class KeyboardEngine(
         edited()
         if (input.pick("", id, target)) { showJapanese(input); inputDone() }
         else surface?.japaneseCandidates(input.window)
+    }
+
+    /** Whether the 日本語 layout has a Mozc composition open now (the ?123 key's hold converts it). */
+    val japaneseConverting: Boolean get() = japaneseTyping()?.composing == true
+
+    /** A conversion of the 日本語 composition from the ?123 key's hold (Mozc's F6 to F10 keys); false when nothing
+     * is being written or Mozc gave no answer. */
+    fun japaneseConvert(action: JapaneseConvert): Boolean {
+        val input = japaneseTyping() ?: return false
+        if (!input.convert(action, target)) return false
+        edited(); showJapanese(input)
+        return true
     }
 
     private fun endComposing() {

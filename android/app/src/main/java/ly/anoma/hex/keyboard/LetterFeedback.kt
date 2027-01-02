@@ -271,15 +271,30 @@ internal class LetterFeedback(private val host: ViewGroup, private val paints: K
             '%' to "‰℅", '^' to "↑←↓→", '=' to "≠∞≈", '<' to "≤«‹⟨", '>' to "≥⟩»›", '•' to "♪♣♠♥♦")
         /** A symbol key's held options. With a Labs local currency in [currency]'s place, that key offers the
          * $ it replaced first and the list has no duplicate of itself. العربية's ١ to ٠ also offer the Latin
-         * digit they stand for, so a code or a number can still be typed in Hex's Arabic digits' layout. */
+         * digit they stand for, so a code or a number can still be typed in Hex's Arabic digits' layout; 日本語's
+         * ?123 page draws full-width digits, so １ to ０ hold the half-width digits they stand for. */
         fun symbolHolds(c: Char, currency: Char? = null): List<String> {
             arabicDigits[c]?.let { return listOf(c.toString(), it.toString()) }
+            fullWidthDigits[c]?.let { return listOf(c.toString(), it.toString()) }
             val held = if (currency != null && c == currency) "\$" + symbols.getValue('$') else symbols[c].orEmpty()
             return held.filter { it != currency }.map { it.toString() }
         }
 
         /** العربية's Eastern Arabic digits as the Latin ones they stand for, held second on the ?123 page. */
         private val arabicDigits = "١٢٣٤٥٦٧٨٩٠".withIndex().associate { (i, c) -> c to "1234567890"[i] }
+
+        /** 日本語's page draws full-width digits (KeyboardLetters.FULL_WIDTH_DIGITS); each holds its half-width digit. */
+        private val fullWidthDigits = "１２３４５６７８９０".withIndex().associate { (i, c) -> c to "1234567890"[i] }
+
+        /** The period key's held punctuation on 日本語's letters page, as Gboard's three rows: Japanese marks only
+         * (the layout's ASCII punctuation is on its ?123 and =< pages). 、 sits under the finger, as the comma does in
+         * [periodHolds]. */
+        val japanesePeriodHolds = listOf(
+            listOf("！", "？", "「", "」", "、", "…"),
+            listOf("（", "）", "〜", "ー", "・", "『"),
+            listOf("』", "【", "】", "〈", "〉", "《"),
+        )
+        const val JAPANESE_PERIOD_DEFAULT = 4
 
         /** The period key's held punctuation on the letters page, as Gboard's three rows (nearest the key
          * first), with the comma under the finger. */

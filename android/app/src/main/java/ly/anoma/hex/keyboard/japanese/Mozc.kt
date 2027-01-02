@@ -17,6 +17,11 @@ internal class Mozc private constructor(
     override fun backspace() = eval(specialInput(BACKSPACE))
     override fun submit() = eval(commandInput(SUBMIT))
     override fun pick(id: Int) = eval(commandInput(SUBMIT_CANDIDATE, id))
+
+    /** The F6 to F10 special keys: Mozc's mobile keymap (mobile.tsv) turns them into ConvertToHiragana,
+     * ConvertToFullKatakana, ConvertToHalfWidth, ConvertToFullAlphanumeric and ConvertToHalfAlphanumeric, in the
+     * Composition and Conversion states alike. */
+    override fun convert(action: JapaneseConvert) = eval(specialInput(action.specialKey))
     override fun revert() { eval(commandInput(REVERT)) }
     override fun resetContext() { eval(commandInput(RESET_CONTEXT)) }
 
