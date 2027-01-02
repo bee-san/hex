@@ -20,7 +20,7 @@ pub(super) fn prompt(
         .unwrap_or_default();
     format!(
         "{PROTOCOL_PROMPT}\n\nProfile instructions:\n{}\n\n{}Foreground application: {application}\nBrowser host: {host}\n\n{caret}Raw transcript:\n<transcript>\n{transcript}\n</transcript>",
-        profile.prompt,
+        super::super::model_answer::instructions(&profile.prompt, transcript),
         vocabulary_lines(vocabulary)
     )
 }
