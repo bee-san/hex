@@ -29,6 +29,8 @@ import ly.anoma.hex.keyboard.StripNotice
 import ly.anoma.hex.keyboard.Tap
 import ly.anoma.hex.keyboard.TapCounts
 import ly.anoma.hex.keyboard.TapPlay
+import ly.anoma.hex.keyboard.japanese.JapaneseDiagnostics
+import ly.anoma.hex.keyboard.japanese.japaneseLines
 import ly.anoma.hex.keyboard.tap
 import ly.anoma.hex.keyboard.vibrates
 import ly.anoma.hex.speech.DictationPlace
@@ -212,7 +214,7 @@ internal object Diagnostics {
                 "; dictation threads: ${SpeechModel.threads} ${runCatching { poolWords(SpeechModel.dictationCores()) }.getOrDefault("not known")}",
             fasterEnglishLine(SpeechPreferences(c).fastEnglish, ModelStore.english.installed(c) != null,
                 engineFor(SpeechPreferences(c).options(null))),
-        ) + SpeechPreferences(c).let { s ->
+        ) + japaneseLines(JapaneseDiagnostics.facts(c)) + SpeechPreferences(c).let { s ->
             modelChoiceLines(s.pickModel, s.fastEnglishOffByHand, s.fastEnglish, ModelChoiceStore(c).state, ModelChoiceStore.decodeScale())
         } + haptics(c)
     }

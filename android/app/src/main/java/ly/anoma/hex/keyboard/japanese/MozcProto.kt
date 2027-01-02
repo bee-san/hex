@@ -53,7 +53,7 @@ internal class Proto(bytes: ByteArray, from: Int = 0, to: Int = bytes.size) {
                         when ((inner and 7).toInt()) {
                             0 -> varint()
                             1 -> at += 8
-                            2 -> at += varint().toInt()
+                            2 -> { val n = varint().toInt(); at += n }
                             3 -> depth++
                             4 -> depth--
                             5 -> at += 4

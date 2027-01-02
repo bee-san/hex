@@ -60,8 +60,8 @@ internal class KeyboardEngine(
     private val fastTaps: () -> FastTaps? = { null },
     /** Labs › Keyboard › Learn new words: adds a spelling (and its model's language) to Android's personal dictionary. */
     private val learnWord: ((String, String) -> Unit)? = null,
-    /** Japanese typing (Mozc), on the 日本語 layout. */
-    private val japanese: JapaneseInput? = null,
+    /** Japanese typing (Mozc), on the 日本語 layout: a factory so tests can give a composer over a fake engine. */
+    private val japanese: (() -> JapaneseInput)? = null,
     /** Dictation › Learn how I write: keeps a message you typed once it goes ([TypedMessages]); null keeps none. */
     keepTyped: ((String) -> Unit)? = null,
 ) {
@@ -72,6 +72,7 @@ internal class KeyboardEngine(
         /** Undo dictation stays this long unless something else happens first (iPhone Hex: 12 s). */
         const val UNDO_MS = 12_000L
     }
+    private val japaneseInput: JapaneseInput? by lazy { japanese?.invoke() }
     private var pendingChip: Runnable? = null
     private val steady = SteadyStrip()
     var surface: KeyboardSurface? = null
@@ -194,25 +195,34 @@ internal class KeyboardEngine(
     /** The word a physical keyboard was composing is done: the editor keeps it as text, never as a stale region. */
     /** The Japanese composer, when the 日本語 layout's letters are up in an ordinary text field. */
     private fun japaneseTyping(): JapaneseInput? =
-        japanese?.takeIf { layoutLanguage() == Spoken.Japanese && !symbols && !secure && !keyEventEditor && pad == null }
+        japaneseInput?.takeIf { layoutLanguage() == Spoken.Japanese && !symbols && !secure && !keyEventEditor && pad == null }
 
-    /** Shows Mozc's words for what is being written in the strip. */
+    /** Shows Mozc's words for what is being written in the strip, and once why it can't run properly. */
     private fun showJapanese(input: JapaneseInput) {
+        japaneseNotice(input)
         cancelChip()
         showStrip(input.words.take(Suggestion.SLOTS).map { Suggestion(it, Suggestion.Kind.Word) })
+    }
+
+    /** The strip says, once, that Japanese typing can't start or has no dictionary (never in a password field: the
+     * composer isn't reached there). */
+    private fun japaneseNotice(input: JapaneseInput) {
+        val problem = input.notice ?: return
+        input.noticeShown()
+        surface?.japaneseNotice(problem)
     }
 
     /** The field reported its composition ([start]..[end], -1 for none) and selection: when that means the text Mozc
      * was writing was let go of (gone, or the cursor moved out of it), it stays as typed and Mozc starts afresh. */
     fun compositionRegion(start: Int, end: Int, selStart: Int, selEnd: Int) {
-        val input = japanese ?: return
+        val input = japaneseInput ?: return
         if (input.letGo(start, end, selStart, selEnd)) { target.finishComposing(); input.lost(); showStrip(emptyList()) }
     }
 
     /** Text about to go in some other way than Mozc's (dictation, a paste, the ?123 page's keys): what Mozc was
      * writing is typed first, as it stands, so the field's composition isn't replaced by it. */
     fun settleJapanese() {
-        japanese?.takeIf { it.composing }?.let { it.finish(target); showStrip(emptyList()) }
+        japaneseInput?.takeIf { it.composing }?.let { it.finish(target); showStrip(emptyList()) }
     }
 
     private fun endComposing() {
@@ -466,7 +476,7 @@ internal class KeyboardEngine(
         if (force || was != shift.uppercase) showPlane()
     }
     private fun showPlane() {
-        if (layoutLanguage() == Spoken.Japanese) japanese?.warm()
+        if (layoutLanguage() == Spoken.Japanese) japaneseInput?.warm()
         // A number, phone or date pad never draws a currency, so it never reads the phone's. The letters
         // page reads it for d's held symbol, as the ?123 page does for its $.
         surface?.showPage(KeyboardPage(layoutLanguage(), symbols, more, shift.uppercase, shift.locked, EnterKey.from(editor),
@@ -764,7 +774,13 @@ internal class KeyboardEngine(
     fun letter(text: String, x: Double, y: Double, grid: KeyGrid, explicit: Boolean = false, aimed: Boolean = true) {
         if (searched(text)) return
         if (!target.connected) return
-        japaneseTyping()?.let { input -> edited(); if (input.type(text, target)) { showJapanese(input); inputDone(); return } }
+        japaneseTyping()?.let { input ->
+            edited()
+            if (input.type(text, target)) { showJapanese(input); inputDone(); return }
+            // Mozc didn't take the key (it can't start, or it isn't a romaji key): the letter types as typed, and the
+            // strip says once why when Mozc couldn't start.
+            japaneseNotice(input)
+        }
         if (hangulKey(text) && composeHangul(text[0])) return
         val speed = keyIn()
         edited(); kept.drop()
@@ -1098,9 +1114,12 @@ internal class KeyboardEngine(
     fun type(value: String) {
         if (searched(value)) return
         if (!target.connected) return
-        japaneseTyping()?.let { input -> if (value != " " && input.type(value, target)) { edited(); showJapanese(input); return } }
+        japaneseTyping()?.let { input ->
+            if (value != " " && input.type(value, target)) { edited(); showJapanese(input); return }
+            if (value != " ") japaneseNotice(input)
+        }
         // A mark from the ?123 page types the composition first, as Mozc's own marks do.
-        japanese?.takeIf { it.composing && japaneseTyping() == null }?.let { it.finish(target); showStrip(emptyList()) }
+        japaneseInput?.takeIf { it.composing && japaneseTyping() == null }?.let { it.finish(target); showStrip(emptyList()) }
         keyIn()
         edited()
         // A mark or digit committed over a physical keyboard's word would replace it, as commitText does.
@@ -1299,7 +1318,7 @@ internal class KeyboardEngine(
 
     /** The editor or the keyboard went away: forget the word, never carry it to the next field. */
     fun leave() {
-        japanese?.let { if (it.composing) { target.finishComposing(); it.lost() } }
+        japaneseInput?.let { if (it.composing) { target.finishComposing(); it.lost() } }
         // The keyboard may go before the field does: what was typed is read while the field is still there.
         typed?.sending()
         tracker.finish(); main?.removeCallbacks(checkDictation)
