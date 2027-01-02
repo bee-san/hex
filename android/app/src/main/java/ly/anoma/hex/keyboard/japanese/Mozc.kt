@@ -13,6 +13,20 @@ internal class Mozc private constructor(
 ) : JapaneseEngine {
     override fun type(c: Char) = eval(keyInput(key().int(KEY_CODE, c.code.toLong())))
     override fun useTable(romanjiTable: Int) { output(setRequest(session, romanjiTable)) }
+
+    /** Mozc's zero-query suggestions for the text before the cursor with nothing being composed: SessionCommand
+     * REQUEST_NWP (27), which resets the converter and runs Suggest with the input's context (google/mozc
+     * src/session/session.cc:390, Session::SwitchSessionCommand; "Explicitly request Next Word Prediction (NWP, zero
+     * query suggestion) from the surrounding text", src/protocol/commands.proto). The text goes in
+     * Context.preceding_text (Context field 1 under Input.context, field 6), where ZeroQueryDecoder::Decode reads
+     * it when there is no history (src/prediction/zero_query_decoder.cc:107), and Input.request_suggestion
+     * (field 14) must be true or REQUEST_NWP answers no candidates (SessionTest.RequestNWP,
+     * src/session/session_test.cc). */
+    override fun predict(precedingText: String) = eval(ProtoWriter()
+        .int(INPUT_TYPE, SEND_COMMAND).int(INPUT_ID, session)
+        .message(INPUT_COMMAND, ProtoWriter().int(COMMAND_TYPE, REQUEST_NWP))
+        .message(INPUT_CONTEXT, ProtoWriter().string(CONTEXT_PRECEDING_TEXT, precedingText))
+        .bool(INPUT_REQUEST_SUGGESTION, true))
     override fun space() = eval(specialInput(SPACE))
     override fun enter() = eval(specialInput(ENTER))
     override fun backspace() = eval(specialInput(BACKSPACE))
@@ -84,8 +98,11 @@ internal class Mozc private constructor(
         private const val INPUT = 1; private const val OUTPUT = 2
         private const val INPUT_TYPE = 1; private const val INPUT_ID = 2; private const val INPUT_KEY = 3
         private const val INPUT_COMMAND = 4; private const val INPUT_REQUEST = 9
+        private const val INPUT_CONTEXT = 6; private const val INPUT_REQUEST_SUGGESTION = 14
         private const val CREATE_SESSION = 1L; private const val SEND_KEY = 3L; private const val SEND_COMMAND = 5L
         private const val SET_REQUEST = 17L
+        private const val CONTEXT_PRECEDING_TEXT = 1
+        private const val REQUEST_NWP = 27L
         private const val KEY_CODE = 1; private const val SPECIAL_KEY = 3
         private const val SPACE = 4; private const val ENTER = 5; private const val BACKSPACE = 12
         private const val COMMAND_TYPE = 1; private const val COMMAND_ID = 2

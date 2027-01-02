@@ -352,6 +352,8 @@
     <string name="key_color_burgundy">Burgunder</string>
     <string name="test_keyboard_on_home">Tastaturtest auf der Startseite</string>
     <string name="test_keyboard_on_home_detail">Zeigt das Feld „Tastatur testen“ auf der Startseite statt auf der Seite Tastatur</string>
+    <string name="japanese_predictions">Japanische Vorhersagen</string>
+    <string name="japanese_predictions_detail">In der 日本語-Tastatur bietet der Streifen Mozc-Wörter für den Text vor dem Cursor, während du nicht tippst; tippe eines an, um es zu schreiben</string>
     <string name="words_open_label">Zu Hex hinzufügen</string>
     <string name="words_replacements">Wortersetzungen</string>
     <string name="words_replacements_none">Wörter, die Hex hört, und was es stattdessen schreibt</string>

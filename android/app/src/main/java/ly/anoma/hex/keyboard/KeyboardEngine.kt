@@ -64,6 +64,8 @@ internal class KeyboardEngine(
     private val learnWord: ((String, String) -> Unit)? = null,
     /** Japanese typing (Mozc), on the 日本語 layout: a factory so tests can give a composer over a fake engine. */
     private val japanese: (() -> JapaneseInput)? = null,
+    /** Whether Labs › Keyboard › Hardware keyboard's strip is the view (no keys): no Japanese predictions there. */
+    private val hardwareKeyboard: () -> Boolean = { false },
     /** Dictation › Learn how I write: keeps a message you typed once it goes ([TypedMessages]); null keeps none. */
     keepTyped: ((String) -> Unit)? = null,
 ) {
@@ -199,12 +201,23 @@ internal class KeyboardEngine(
     private fun japaneseTyping(): JapaneseInput? =
         japaneseInput?.takeIf { layoutLanguage() == Spoken.Japanese && !symbols && !secure && !keyEventEditor && pad == null }
 
+    /** Whether Labs › Keyboard › Japanese predictions may show: the lab on, the 日本語 layout's letters up in a plain
+     * text field (not a password, PIN, email, URL or terminal field, a symbol page, a pad or the hardware keyboard's
+     * strip). */
+    private fun japanesePredictionsHere(): Boolean =
+        feedback.japanesePredictions && japaneseTyping() != null && wordField && !exactField && !hardwareKeyboard()
+
     /** Shows Mozc's words for what is being written in the strip (with their ids, so a repeated word still picks its
-     * own entry), the candidate window when it is open, and once why Mozc can't run properly. */
+     * own entry), or, with nothing being written and Labs › Keyboard › Japanese predictions on, what it predicts for
+     * the text before the cursor (asked again after a commit); the candidate window when it is open, and once why
+     * Mozc can't run properly. */
     private fun showJapanese(input: JapaneseInput) {
+        val composing = input.composing
+        if (!composing && input.predictions.enabled) input.predict(before())
         japaneseNotice(input)
         cancelChip()
-        showStrip(input.slots.map { Suggestion(it.text, Suggestion.Kind.Word, it.id) })
+        val slots = if (composing) input.slots else input.predictionSlots
+        showStrip(slots.map { Suggestion(it.text, Suggestion.Kind.Word, it.id) }, keepPredictions = !composing)
         surface?.japaneseCandidates(input.window)
     }
 
@@ -715,6 +728,26 @@ internal class KeyboardEngine(
         } else null
         showPlane()
         showSuggestions(word)
+        configureJapanesePredictions()
+    }
+
+    /** Labs › Keyboard › Japanese predictions when a field opens: on a plain text field the 日本語 layout turns them
+     * on and asks Mozc for its predictions for the text before the cursor, showing them in the strip; off (or in any
+     * other field or layout) nothing is asked of Mozc and the strip is as it was. */
+    private fun configureJapanesePredictions() {
+        val input = japaneseInput ?: return
+        val on = japanesePredictionsHere()
+        input.predictions.enabled = on
+        if (on) showJapanese(input)
+    }
+
+    /** Labs › Keyboard › Japanese predictions was turned on or off: the 日本語 strip follows at once. */
+    fun japanesePredictionsChanged() {
+        val input = japaneseInput ?: return
+        val on = japanesePredictionsHere()
+        input.predictions.enabled = on
+        if (japaneseTyping() == null || input.composing) return
+        if (on) showJapanese(input) else showStrip(emptyList())
     }
 
     // The strip while a word is typed: completions at once, then, after a pause, the model's whole
@@ -746,11 +779,15 @@ internal class KeyboardEngine(
         showPredictions(if (b != null && w?.startsWord(b) == true && TypingWord.boundary(b.lastOrNull())) b else null)
     }
     /** The word being typed's strip, its words kept in their slots ([SteadyStrip]). */
-    private fun showWord(token: String, slots: List<Suggestion>, typed: Suggestion?, early: Boolean = false) =
+    private fun showWord(token: String, slots: List<Suggestion>, typed: Suggestion?, early: Boolean = false) {
+        japaneseInput?.clearPredictions()
         surface?.shown(steady.arrange(token, slots, typed, early))
-    /** Any other strip (next words, a swipe's, nothing): the next word's strip is laid out afresh. */
-    private fun showStrip(slots: List<Suggestion>) {
+    }
+    /** Any other strip (next words, a swipe's, nothing): the next word's strip is laid out afresh. [keepPredictions]
+     * when the strip is 日本語's own predictions, which stay. */
+    private fun showStrip(slots: List<Suggestion>, keepPredictions: Boolean = false) {
         steady.forget()
+        if (!keepPredictions) japaneseInput?.clearPredictions()
         surface?.suggestions(slots)
     }
     /** The current word's emoji when Labs › Keyboard › Emoji suggestions is on and the word names
@@ -1007,7 +1044,14 @@ internal class KeyboardEngine(
      * goes in with its space before that text rather than a tap that does nothing. */
     fun pickSuggestion(text: String, id: Int? = null) {
         earlier?.let { e -> earlier = null; pickEarlier(e, text); return }
-        japaneseTyping()?.takeIf { it.composing }?.let { input -> edited(); if (input.pick(text, id, target)) { showJapanese(input); return } }
+        japaneseTyping()?.let { input ->
+            if (input.composing) {
+                edited(); if (input.pick(text, id, target)) { showJapanese(input); return }
+            } else if (input.predictions.enabled) {
+                // A zero-query prediction: types that candidate by its Mozc id, with no space after it.
+                edited(); if (input.pickPrediction(text, id, target)) { showJapanese(input); return }
+            }
+        }
         val w = word ?: return
         if (pickSwiped(text)) return
         edited()

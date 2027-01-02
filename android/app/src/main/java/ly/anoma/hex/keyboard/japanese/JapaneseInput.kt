@@ -12,7 +12,9 @@ import ly.anoma.hex.typing.Suggestion
  * takes back what was typed into it. Delete right after a conversion commits puts the hiragana composition back. A
  * hold on 変換 cancels the composition. Digits and the marks Mozc takes join the composition (123 offers １２３ and
  * 百二十三); [convert] runs Mozc's F6 to F10 conversions; marks and digits Mozc doesn't take type the composition
- * first. [mode] switches the letter keys between romaji and the JIS kana at their positions ([JapaneseInputMode]). */
+ * first. [mode] switches the letter keys between romaji and the JIS kana at their positions ([JapaneseInputMode]).
+ * With Labs › Keyboard › Japanese predictions on, [predict] asks Mozc for its zero-query suggestions for the text
+ * before the cursor (SessionCommand.REQUEST_NWP), which [pickPrediction] types by id with no space after. */
 internal class JapaneseInput(
     private val composer: JapaneseComposer,
     private val clock: () -> Long = { SystemClock.uptimeMillis() },
@@ -34,6 +36,8 @@ internal class JapaneseInput(
     private var focused = 0
     private var category: CandidateCategory? = null
     private val undo = JapaneseUndo()
+    /** Mozc's zero-query suggestions shown while nothing is being written (Labs › Keyboard › Japanese predictions). */
+    val predictions = JapanesePredictions()
 
     /** Whether there is text being written. */
     var composing = false
@@ -44,6 +48,10 @@ internal class JapaneseInput(
 
     /** The strip's candidates: the first [Suggestion.SLOTS] of Mozc's list, best first, each with the id [pick] takes. */
     val slots: List<JapaneseEngine.Candidate> get() = candidates.take(Suggestion.SLOTS)
+
+    /** The strip's predictions while nothing is being written: the first [Suggestion.SLOTS] of Mozc's zero-query
+     * suggestions, best first, each with the id [pickPrediction] takes. */
+    val predictionSlots: List<JapaneseEngine.Candidate> get() = predictions.slots
 
     /** The candidate window while it is open, or null. */
     var window: CandidateWindow? = null
@@ -135,7 +143,7 @@ internal class JapaneseInput(
         target.compose("")
         target.finishComposing()
         unreported++; editedAt = clock()
-        composing = false; candidates = emptyList(); window = null
+        composing = false; candidates = emptyList(); window = null; predictions.clear()
         return true
     }
 
@@ -163,6 +171,32 @@ internal class JapaneseInput(
         return committed(engine?.pick(chosen), target)
     }
 
+    /** Types a zero-query prediction from the strip by Mozc's [id] (or, with a null [id], the first prediction with
+     * [text]), with nothing being written and no space after it; false when there is no such prediction. Delete after
+     * one is an ordinary Delete: it is not a conversion, so there is nothing to put back. */
+    fun pickPrediction(text: String, id: Int?, target: KeyboardTextTarget): Boolean {
+        if (composing) return false
+        val chosen = predictions.find(id, text) ?: return false
+        undo.clear()
+        return committed(engine?.pick(chosen.id), target, rememberUndo = false)
+    }
+
+    /** Asks Mozc for its zero-query suggestions for the text before the cursor, [precedingText], when predictions
+     * are on and nothing is being written; returns whether there are any to show. Off, or with no text before the
+     * cursor (nothing for Mozc to predict from), no call is made. */
+    fun predict(precedingText: String): Boolean {
+        if (!predictions.enabled || composing) return false
+        if (precedingText.isEmpty()) { predictions.clear(); return false }
+        val m = session() ?: return false
+        val shown = m.predict(precedingText)
+        if (shown == null) { predictions.clear(); return false }
+        predictions.replace(shown.candidates)
+        return predictions.candidates.isNotEmpty()
+    }
+
+    /** Forgets the predictions: the strip is showing something else now. */
+    fun clearPredictions() { predictions.clear() }
+
     /** Opens the candidate window on Mozc's list, up to [CandidateWindow.LIMIT] candidates; false when there is
      * nothing to show. */
     fun openCandidates(): Boolean {
@@ -183,9 +217,10 @@ internal class JapaneseInput(
     fun closeCandidates() { window = null }
 
     /** Shows a conversion's answer, remembering a commit so the next Delete can put the composition back. */
-    private fun committed(shown: JapaneseEngine.Shown?, target: KeyboardTextTarget, keepWindow: Boolean = false): Boolean {
+    private fun committed(shown: JapaneseEngine.Shown?, target: KeyboardTextTarget, keepWindow: Boolean = false,
+                          rememberUndo: Boolean = true): Boolean {
         if (!show(shown, target, keepWindow)) return false
-        if (shown != null && shown.committed != null && shown.composing.isEmpty()) undo.remember(shown.committed)
+        if (rememberUndo && shown != null && shown.committed != null && shown.composing.isEmpty()) undo.remember(shown.committed)
         return true
     }
 
@@ -204,7 +239,7 @@ internal class JapaneseInput(
             target.finishComposing()
         }
         engine?.resetContext()
-        composing = false; candidates = emptyList(); window = null
+        composing = false; candidates = emptyList(); window = null; predictions.clear()
     }
 
     /** Another key or menu took over: the next Delete is an ordinary Delete. */
@@ -217,7 +252,7 @@ internal class JapaneseInput(
         unreported = 0
         if (!composing && candidates.isEmpty()) return
         engine?.revert(); engine?.resetContext()
-        composing = false; candidates = emptyList(); window = null
+        composing = false; candidates = emptyList(); window = null; predictions.clear()
     }
 
     /** Whether the field's selection report means the composition was let go of: the field's own composition is gone
@@ -232,6 +267,8 @@ internal class JapaneseInput(
 
     private fun show(shown: JapaneseEngine.Shown?, target: KeyboardTextTarget, keepWindow: Boolean = false): Boolean {
         shown ?: return false
+        // New state from Mozc: predictions belonged to the text and composition from before it.
+        predictions.clear()
         // One batch, so the field reports the finished state once: a commit then a new composition never reads as the
         // composition lost.
         target.beginBatch()
